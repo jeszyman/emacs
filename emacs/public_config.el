@@ -1691,28 +1691,37 @@ Without ARG, run `org-agenda-open-link'."
 ;;     - [ ] check
 ;;       - [ ] boxes
 
-;; Checking the last box counted by a heading's checkbox cookie sets the heading to DONE (=js/org-checkbox-auto-done=, below). Published versions run the same kind of function on =org-checkbox-statistics-hook= and set the wrong state with these TODO keywords. The [[https://orgmode.org/worg/org-hacks.html#mark-done-when-all-checkboxes-checked][Worg Org Hacks function]] and its guarded [[https://emacs.stackexchange.com/questions/19843/how-to-automatically-adjust-an-org-task-state-with-its-children-checkboxes][Emacs Stack Exchange 19843]] variant set CLOSEOUT, the first done keyword, and set INPROCESS back to TODO while the list is incomplete. [[https://github.com/ag91/org-active-statistics][ag91/org-active-statistics]] makes the same INPROCESS-to-TODO change. [[https://elpa.gnu.org/packages/org-edna.html][org-edna]] acts only on a change to a done state, so a checkbox toggle never reaches it. A heading with a repeater repeats as with =C-c C-t d=. Its boxes are cleared for the next cycle only with =:RESET_CHECK_BOXES: t= (org-checklist). Without that property, the next cycle starts complete and checking a box never triggers the change. These results come from 2026-10-17 tests: =emacs -Q= batch runs with these TODO keywords, and temporary buffers in the running Emacs covering =+1d=, =+1d= with =RESET_CHECK_BOXES=, and =REPEAT_CRON=.
+;; A heading's checkbox cookie sets its TODO state (=js/org-checkbox-auto-state=, below). Checking the last box counted by the cookie sets a heading that is not done to DONE. Checking a box that leaves the cookie between empty and full sets a TODO heading to INPROCESS, when INPROCESS is a keyword in the buffer; other states stay as they are. Live check: =scripts/test-checkbox-auto-inprocess.sh=. Published versions run the same kind of function on =org-checkbox-statistics-hook= and set the wrong state with these TODO keywords. The [[https://orgmode.org/worg/org-hacks.html#mark-done-when-all-checkboxes-checked][Worg Org Hacks function]] and its guarded [[https://emacs.stackexchange.com/questions/19843/how-to-automatically-adjust-an-org-task-state-with-its-children-checkboxes][Emacs Stack Exchange 19843]] variant set CLOSEOUT, the first done keyword, and set INPROCESS back to TODO while the list is incomplete. [[https://github.com/ag91/org-active-statistics][ag91/org-active-statistics]] makes the same INPROCESS-to-TODO change. [[https://elpa.gnu.org/packages/org-edna.html][org-edna]] acts only on a change to a done state, so a checkbox toggle never reaches it. A heading with a repeater repeats as with =C-c C-t d=. Its boxes are cleared for the next cycle only with =:RESET_CHECK_BOXES: t= (org-checklist). Without that property, the next cycle starts complete and checking a box never triggers the change to DONE. These results come from 2026-10-17 tests: =emacs -Q= batch runs with these TODO keywords, and temporary buffers in the running Emacs covering =+1d=, =+1d= with =RESET_CHECK_BOXES=, and =REPEAT_CRON=.
 
-;; #+name: org-checkbox-auto-done
+;; #+name: org-checkbox-auto-state
 
-(defun js/org-checkbox-auto-done ()
-  "Set the heading to DONE when its checkbox cookie shows all boxes checked.
-The cookie is [n/n] or [100%] on the heading line.  The function changes
-only a heading that has a TODO keyword and is not already done."
+(defun js/org-checkbox-auto-state ()
+  "Set the heading's TODO state from the checkbox cookie on its line.
+The cookie is the first [n/m] or [p%] on the heading line.  A heading
+with a TODO keyword that is not done becomes DONE when every box is
+checked.  A TODO heading becomes INPROCESS when some but not all boxes
+are checked, if INPROCESS is a keyword in the buffer."
   (save-excursion
     (org-back-to-heading t)
-    (let ((end (line-end-position)))
-      (when (and (org-get-todo-state)
+    (let ((state (org-get-todo-state)))
+      (when (and state
                  (not (org-entry-is-done-p))
                  (re-search-forward
-                  "\\[\\(?:\\(100\\)%\\|\\([0-9]+\\)/\\([0-9]+\\)\\)\\]" end t)
-                 (or (match-beginning 1)
-                     (and (string= (match-string 2) (match-string 3))
-                          (not (string= (match-string 2) "0")))))
-        ;; Name DONE: (org-todo 'done) takes the first done keyword, CLOSEOUT.
-        (org-todo "DONE")))))
+                  "\\[\\(?:\\([0-9]+\\)%\\|\\([0-9]+\\)/\\([0-9]+\\)\\)\\]"
+                  (line-end-position) t))
+        (let* ((pct (match-beginning 1))
+               (checked (string-to-number (match-string (if pct 1 2))))
+               (total (if pct 100 (string-to-number (match-string 3)))))
+          (cond
+           ((and (> total 0) (= checked total))
+            ;; Name DONE: (org-todo 'done) takes the first done keyword, CLOSEOUT.
+            (org-todo "DONE"))
+           ((and (< 0 checked total)
+                 (equal state "TODO")
+                 (member "INPROCESS" org-todo-keywords-1))
+            (org-todo "INPROCESS"))))))))
 
-(add-hook 'org-checkbox-statistics-hook #'js/org-checkbox-auto-done)
+(add-hook 'org-checkbox-statistics-hook #'js/org-checkbox-auto-state)
 
 ;; =C-c r= resets a heading without completing it, in an Org buffer or on an agenda line. The heading goes back to the first keyword of its own TODO sequence (DONE to TODO, COMPLETE to FUTURE, LAPSED to CLEAN), and every checkbox in its subtree becomes =[ ]=. Repeater timestamps do not move, because Org shifts a repeater only on a change to a done state. A CLOSED line is removed. No state-change line goes into the LOGBOOK. Live check: =scripts/test-org-reset-entry.sh=.
 
