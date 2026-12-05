@@ -8017,9 +8017,14 @@ Regression test, run in the live daemon: opening an org buffer that contains an 
    (mapcar (lambda (dir) (concat "\\`" (regexp-quote dir) "/"))
            (seq-difference (directory-files "~/repos" nil "\\`[^.]")
                            '("org" "science"))))
-  ;; Archived headings (own or inherited ARCHIVE tag) are left out.
+  ;; Archived headings (own or inherited ARCHIVE tag) are left out, and so
+  ;; are headings with tags but no text: org-roam would skip them anyway, but
+  ;; only after printing a "has no title" warning on every save of the file.
   (org-roam-db-node-include-function
-   (lambda () (not (member org-archive-tag (org-get-tags)))))
+   (lambda ()
+     (and (not (member org-archive-tag (org-get-tags)))
+          (or (not (org-at-heading-p))
+              (org-string-nw-p (org-get-heading t t t t))))))
   :config (org-roam-db-autosync-mode))   ; re-reads a file into the database each time it is saved
 #+end_src
 - [2026-11-18 Wed] Claude session "org-roam-ui-graph": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "25a6135f-0267-4829-8470-8c5d7a8e66d6" "/home/jeszyman/repos/org")][resume]]

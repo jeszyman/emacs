@@ -3525,9 +3525,14 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
    (mapcar (lambda (dir) (concat "\\`" (regexp-quote dir) "/"))
            (seq-difference (directory-files "~/repos" nil "\\`[^.]")
                            '("org" "science"))))
-  ;; Archived headings (own or inherited ARCHIVE tag) are left out.
+  ;; Archived headings (own or inherited ARCHIVE tag) are left out, and so
+  ;; are headings with tags but no text: org-roam would skip them anyway, but
+  ;; only after printing a "has no title" warning on every save of the file.
   (org-roam-db-node-include-function
-   (lambda () (not (member org-archive-tag (org-get-tags)))))
+   (lambda ()
+     (and (not (member org-archive-tag (org-get-tags)))
+          (or (not (org-at-heading-p))
+              (org-string-nw-p (org-get-heading t t t t))))))
   :config (org-roam-db-autosync-mode))   ; re-reads a file into the database each time it is saved
 ;; org-roam-ui
 
