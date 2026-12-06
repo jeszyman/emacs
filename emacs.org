@@ -5869,6 +5869,7 @@ TABLE-NAME is the name of the table identified as #+name."
   (advice-add 'org-agenda-switch-to :before #'my/org-agenda-push-mark)
   (advice-add 'org-agenda-goto :before #'my/org-agenda-push-mark))
 #+end_src
+#+begin_src emacs-lisp
 ***** :plain link type
 :PROPERTIES:
 :ID:       0f1b7abb-233b-4e81-abcb-e424e9b860e4
