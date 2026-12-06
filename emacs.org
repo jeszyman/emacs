@@ -5595,6 +5595,9 @@ Without ARG, run `org-agenda-open-link'."
 - [2026-10-18 Sun] Claude session "org-link-new-window": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "65eec017-7771-45f5-942f-53b559728e32" "/home/jeszyman/repos/emacs")][resume]]
 
 ***** Checkboxes
+:PROPERTIES:
+:ID:       0279ab76-5bf6-43a3-92eb-819f99657bf4
+:END:
 
 #+begin_src emacs-lisp
 ;; (defun org-toggle-checkbox-and-children ()
