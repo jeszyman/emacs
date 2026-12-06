@@ -1723,6 +1723,23 @@ are checked, if INPROCESS is a keyword in the buffer."
 
 (add-hook 'org-checkbox-statistics-hook #'js/org-checkbox-auto-state)
 
+;; A =[-]= box counts as half a checked box in checkbox cookies. One =[-]= and two =[X]= among 11 boxes give =[22%]= (2.5/11, rounded down). This covers the =[-]= that Org sets on a parent whose sub-items are partly checked: with =COOKIE_DATA: recursive=, where Org counts a parent box as a box of its own, one checked sub-item two levels down adds 0.5 for each partly checked parent above it. An =[n/m]= cookie prints the whole part of the count, so =[X]= plus =[-]= shows as =[1/2]=. A list whose only progress is a =[-]= moves a TODO heading to INPROCESS through =js/org-checkbox-auto-state=; DONE still needs every box =[X]=. Org counts checked boxes with one =(cl-count "[X]" ...)= call inside =org-update-checkbox-count= (Org 9.7.11), and the advice rebinds =cl-count= for that call. A version that gives half credit only to a hand-set =[-]= would need a copy of that function, because =org-list-get-checkbox= is a =defsubst= compiled into it. Live check: =scripts/test-checkbox-partial-half.sh=.
+
+;; #+name: org-checkbox-count-partial-half
+
+(defun js/org-checkbox-count-partial-half (orig &rest args)
+  "Run ORIG, Org's checkbox counter, counting each [-] box as half checked."
+  (let ((count (symbol-function 'cl-count)))
+    (cl-letf (((symbol-function 'cl-count)
+               (lambda (item seq &rest keys)
+                 (if (equal item "[X]")
+                     (+ (apply count "[X]" seq keys)
+                        (* 0.5 (apply count "[-]" seq keys)))
+                   (apply count item seq keys)))))
+      (apply orig args))))
+
+(advice-add 'org-update-checkbox-count :around #'js/org-checkbox-count-partial-half)
+
 ;; =C-c r= resets a heading without completing it, in an Org buffer or on an agenda line. The heading goes back to the first keyword of its own TODO sequence (DONE to TODO, COMPLETE to FUTURE, LAPSED to CLEAN), and every checkbox in its subtree becomes =[ ]=. Repeater timestamps do not move, because Org shifts a repeater only on a change to a done state. A CLOSED line is removed. No state-change line goes into the LOGBOOK. Live check: =scripts/test-org-reset-entry.sh=.
 
 ;; #+name: org-reset-entry
