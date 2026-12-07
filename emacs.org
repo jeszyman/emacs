@@ -4879,13 +4879,12 @@ subheadings."
                           limit (string-to-number (match-string 1 title)))
                   (setq crit-eol nil)))
                ((and crit-eol (= level 2)
-                     (member title '("Strengths" "Weaknesses" "Evaluation")))
+                     (member title '("Strengths" "Strength" "Weaknesses" "Weakness" "Evaluation")))
                 (let* ((end (save-excursion
                               (if (re-search-forward "^\\*+ " nil t)
                                   (line-beginning-position) (point-max))))
                        (n (js/critique-wc--words (1+ eol) end)))
-                  (setq total (+ total n))
-                  (js/critique-wc--show eol (number-to-string n) 'js/critique-wc-face))))))
+                  (setq total (+ total n)))))))
           (flush))))))
 
 (defvar-local js/critique-wc--timer nil)
@@ -5873,6 +5872,29 @@ TABLE-NAME is the name of the table identified as #+name."
 (with-eval-after-load 'org-agenda
   (advice-add 'org-agenda-switch-to :before #'my/org-agenda-push-mark)
   (advice-add 'org-agenda-goto :before #'my/org-agenda-push-mark))
+#+end_src
+
+#+name: agenda-scroll-to-top
+#+begin_src emacs-lisp
+;; When a date block is taller than the window, org-agenda-list puts the last
+;; line at the window bottom with (recenter -1); multi-block views then move
+;; point to the top but the window keeps that scroll position. Resetting the
+;; window start as well opens every new agenda at its first line. A refresh
+;; (r, g) is left alone: org-agenda-redo binds org-agenda-keep-modes to t and
+;; puts point back on its line after this hook, and a forced window start would
+;; make the next redisplay pull point back into the top screenful (g does not
+;; recenter afterwards). A line redraw after a priority or TODO state change
+;; (org-agenda-change-all-lines) runs this hook narrowed to the edited line, so a
+;; narrowed buffer is left alone too. Depth 100 runs this after the other finalize
+;; hooks, some of which insert lines.
+(defun js/agenda-scroll-to-top ()
+  "Show a newly built agenda buffer from its first line; leave refreshes and line redraws alone."
+  (unless (or org-agenda-keep-modes (buffer-narrowed-p))
+    (goto-char (point-min))
+    (when-let ((win (get-buffer-window (current-buffer))))
+      (set-window-start win (point-min)))))
+
+(add-hook 'org-agenda-finalize-hook #'js/agenda-scroll-to-top 100)
 #+end_src
 ***** :plain link type
 :PROPERTIES:

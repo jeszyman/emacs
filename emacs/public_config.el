@@ -1098,13 +1098,12 @@ subheadings."
                           limit (string-to-number (match-string 1 title)))
                   (setq crit-eol nil)))
                ((and crit-eol (= level 2)
-                     (member title '("Strengths" "Weaknesses" "Evaluation")))
+                     (member title '("Strengths" "Strength" "Weaknesses" "Weakness" "Evaluation")))
                 (let* ((end (save-excursion
                               (if (re-search-forward "^\\*+ " nil t)
                                   (line-beginning-position) (point-max))))
                        (n (js/critique-wc--words (1+ eol) end)))
-                  (setq total (+ total n))
-                  (js/critique-wc--show eol (number-to-string n) 'js/critique-wc-face))))))
+                  (setq total (+ total n)))))))
           (flush))))))
 
 (defvar-local js/critique-wc--timer nil)
@@ -1723,7 +1722,7 @@ are checked, if INPROCESS is a keyword in the buffer."
 
 (add-hook 'org-checkbox-statistics-hook #'js/org-checkbox-auto-state)
 
-;; A =[-]= box counts as half a checked box in checkbox cookies. One =[-]= and two =[X]= among 11 boxes give =[22%]= (2.5/11, rounded down). This covers the =[-]= that Org sets on a parent whose sub-items are partly checked: with =COOKIE_DATA: recursive=, where Org counts a parent box as a box of its own, one checked sub-item two levels down adds 0.5 for each partly checked parent above it. An =[n/m]= cookie prints the whole part of the count, so =[X]= plus =[-]= shows as =[1/2]=. A list whose only progress is a =[-]= moves a TODO heading to INPROCESS through =js/org-checkbox-auto-state=; DONE still needs every box =[X]=. Org counts checked boxes with one =(cl-count "[X]" ...)= call inside =org-update-checkbox-count= (Org 9.7.11), and the advice rebinds =cl-count= for that call. A version that gives half credit only to a hand-set =[-]= would need a copy of that function, because =org-list-get-checkbox= is a =defsubst= compiled into it. Live check: =scripts/test-checkbox-partial-half.sh=.
+;; A =[-]= box counts as half a checked box in checkbox cookies. One =[-]= and two =[X]= among 11 boxes give =[22%]= (2.5/11, rounded down). This covers the =[-]= that Org sets on a parent whose sub-items are partly checked: with =COOKIE_DATA: recursive=, where Org counts a parent box as a box of its own, one checked sub-item two levels down adds 0.5 for each partly checked parent above it. An =[n/m]= cookie prints the whole part of the count, so =[X]= plus =[-]= shows as =[1/2]=. A list whose only progress is a =[-]= moves a TODO heading to INPROCESS through =js/org-checkbox-auto-state=; DONE still needs every box =[X]=. Org counts checked boxes with one =(cl-count "[X]" ...)= call inside =org-update-checkbox-count= (Org 9.7.11), and the advice rebinds =cl-count= for that call. A version that gives half credit only to a hand-set =[-]= would need a copy of that function, because =org-list-get-checkbox= is a =defsubst= compiled into it. Live check: =scripts/test-checkbox-partial-half.sh=. A hand-set =[-]= comes from the three-state toggle in [[id:0f435c0d-0492-480c-8c25-3ddcd626e168][Checkbox intermediate states!]].
 
 ;; #+name: org-checkbox-count-partial-half
 
@@ -1902,6 +1901,28 @@ TABLE-NAME is the name of the table identified as #+name."
 (with-eval-after-load 'org-agenda
   (advice-add 'org-agenda-switch-to :before #'my/org-agenda-push-mark)
   (advice-add 'org-agenda-goto :before #'my/org-agenda-push-mark))
+
+;; #+name: agenda-scroll-to-top
+
+;; When a date block is taller than the window, org-agenda-list puts the last
+;; line at the window bottom with (recenter -1); multi-block views then move
+;; point to the top but the window keeps that scroll position. Resetting the
+;; window start as well opens every new agenda at its first line. A refresh
+;; (r, g) is left alone: org-agenda-redo binds org-agenda-keep-modes to t and
+;; puts point back on its line after this hook, and a forced window start would
+;; make the next redisplay pull point back into the top screenful (g does not
+;; recenter afterwards). A line redraw after a priority or TODO state change
+;; (org-agenda-change-all-lines) runs this hook narrowed to the edited line, so a
+;; narrowed buffer is left alone too. Depth 100 runs this after the other finalize
+;; hooks, some of which insert lines.
+(defun js/agenda-scroll-to-top ()
+  "Show a newly built agenda buffer from its first line; leave refreshes and line redraws alone."
+  (unless (or org-agenda-keep-modes (buffer-narrowed-p))
+    (goto-char (point-min))
+    (when-let ((win (get-buffer-window (current-buffer))))
+      (set-window-start win (point-min)))))
+
+(add-hook 'org-agenda-finalize-hook #'js/agenda-scroll-to-top 100)
 ;; :plain link type
 ;; https://claude.ai/chat/c775f0eb-fa91-45b4-82d6-e1a0df8b5526
 ;; #+name: org_plain_links
@@ -1954,6 +1975,8 @@ TABLE-NAME is the name of the table identified as #+name."
 ;; Checkbox intermediate states!
 
 ;; https://claude.ai/chat/81ca7e51-65b4-4c0d-892b-a94861979890
+
+;; A =[-]= box counts as half a checked box in checkbox cookies: [[id:0279ab76-5bf6-43a3-92eb-819f99657bf4][Checkboxes]].
 
 ;; Enhanced Org mode checkbox toggling with three states
 ;; States: [ ] (empty) -> [-] (partial/in-progress) -> [X] (done) -> [ ] (cycle)
@@ -3563,6 +3586,12 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
 ;; org-roam-ui
 
 ;; [[https://github.com/org-roam/org-roam-ui][GitHub]]. Browser graph of the org-roam database: =M-x org-roam-ui-mode= serves it at http://127.0.0.1:35901 and follows the heading at point.
+
+;; Clicking or hovering on nodes in Brave needs Shields off for 127.0.0.1:35901: Shields' fingerprinting protection shifts canvas pixel readback by 1 (81 of 100 test colors on [2026-11-18 Wed]), and the graph finds the node under the pointer by its exact pixel color on a hidden canvas.
+
+;; Load time grows with the square of the number of headings, because the 2022 release builds its lookup tables by copying them whole for each heading added: 5,205 headings loaded in about 25 s, while 8,304 had not loaded after 5 min ([2026-11-18 Wed], fresh load in a background Brave tab).
+
+;; Dropped nodes stay where they are put: in the installed page script =~/.emacs.d/elpa/org-roam-ui-20221105.1040/out/_next/static/chunks/pages/index-f97770bc257e872f8c86.js=, =onNodeDragEnd= is patched to =function(e){e.fx=e.x,e.fy=e.y,V(null),Ce(!1)}=, and the original is beside it as =.orig=. A package update replaces the file and drops the patch.
 
 (use-package org-roam-ui
   :after org-roam
