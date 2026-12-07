@@ -4990,11 +4990,12 @@ subheadings."
 #+end_src
 ****** Set org-file-apps to use xdg-open for all file extensions
 
-A file link to a PDF that ends in =::N= opens the PDF at page N in okular. Usage: =[[file:~/library/lopez2015foodlab.pdf::897][page 897]]=. N is the PDF's page index, not the number printed on the page. A PDF link without =::N= opens with xdg-open. Org replaces =%1= with the page captured by the entry's regexp group and =%s= with the shell-quoted file path, so the command needs no quotes around =%s=.
+A file link to a PDF that ends in =::N= opens the PDF at page N in okular. Usage: =[[file:~/library/lopez2015foodlab.pdf::897][page 897]]=. N is the PDF's page index, not the number printed on the page. A PDF link without =::N= opens with xdg-open. Org replaces =%1= with the page captured by the entry's regexp group and =%s= with the shell-quoted file path, so the command needs no quotes around =%s=. A link to an HTML file opens in a new Brave window; C-u C-c C-o does the same (see "Open URLs in new window with C-u C-c C-o").
 
 #+begin_src emacs-lisp
 (setq org-file-apps
       `((directory . "/usr/bin/gnome-terminal --working-directory=\"%s\"")
+        ("\\.x?html?\\'" . "setsid -w brave-browser --new-window %s")
         ("\\.pdf::\\([0-9]+\\)\\'" . "setsid -w okular -p %1 %s")
         ("\\.pdf\\'" . "setsid -w xdg-open \"%s\"")
         ("\\.pptx\\'" . "setsid -w xdg-open \"%s\"")
@@ -5472,6 +5473,7 @@ When called with two prefix arguments, ARG, run the original function without pr
 #+end_src
 ****** [[id:12e76db8-fe85-4ed3-b88e-7aff3b931daf][Emacs LaTeX setup]]
 ***** Open URLs in new window with C-u C-c C-o
+- [2026-12-07 Mon] C-c C-o and C-u C-c C-o on a file link to an HTML file both open it in a new Brave window; C-u used to open it in a new Emacs frame. Test: [[file:tests/test_open_html_in_brave.el]].
 - [2026-11-01 Sun] C-u C-c C-o on a URL in a property drawer (e.g. =:SOURCE_URL:=), comment or keyword line now opens a new Brave window; Org parses those lines as non-links, so they had gone through ~browse-url~ to a tab in the last-used Brave window. Test case "property-url" in [[file:tests/test_open_link_new_window.el]].
 - [2026-10-18 Sun] C-u C-c C-o on a heading or an agenda line now opens the link picked from the entry in a new window; test: [[file:tests/test_open_link_new_window.el]].
 - In the agenda, C-c C-o runs Org's own ~org-agenda-open-link~, which never calls ~my-org-open-at-point~; with C-u it shows the same link picker but opens the pick in the current frame, so ~org-agenda-mode-map~ binds C-c C-o to ~my-org-agenda-open-link~. Picked relative ~file:~ links are expanded in the entry's own buffer; otherwise they resolve against the home folder. Jeff confirmed the agenda path works on [2026-10-18 Sun].
@@ -5499,10 +5501,12 @@ LINK-TYPE defaults to the type of the link at point."
       (find-file link))))
 
 (defun my-org-open-link-in-new-window (link-type raw-link link-path)
-  "Open a link of LINK-TYPE in a new Brave window (URLs) or Emacs frame (ID, file)."
+  "Open a link of LINK-TYPE in a new Brave window (URLs, HTML files) or Emacs frame (ID, file)."
   (cond
    ((or (string= link-type "http") (string= link-type "https"))
     (my-org-open-in-brave-new-window raw-link))
+   ((and (string= link-type "file") (string-match-p "\\.x?html?\\'" link-path))
+    (my-org-open-in-brave-new-window (expand-file-name link-path)))
    ((or (string= link-type "id") (string= link-type "file"))
     (org-link-frame-open-id-or-file-in-new-frame link-path link-type))
    (t
