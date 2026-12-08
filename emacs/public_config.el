@@ -3586,7 +3586,12 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
      (and (not (member org-archive-tag (org-get-tags)))
           (or (not (org-at-heading-p))
               (org-string-nw-p (org-get-heading t t t t))))))
-  :config (org-roam-db-autosync-mode))   ; re-reads a file into the database each time it is saved
+  :config
+  (org-roam-db-autosync-mode)   ; re-reads a file into the database each time it is saved
+  ;; org-roam-id.el advises org-id-find to answer from the database, whose
+  ;; positions go stale when Syncthing changes a file this Emacs never saves;
+  ;; Org's own lookup searches the live buffer and is always current.
+  (advice-remove 'org-id-find #'org-roam-id-find))
 ;; org-roam-ui
 
 ;; [[https://github.com/org-roam/org-roam-ui][GitHub]]. Browser graph of the org-roam database: =M-x org-roam-ui-mode= serves it at http://127.0.0.1:35901 and follows the heading at point.

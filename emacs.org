@@ -8085,8 +8085,14 @@ Regression test, run in the live daemon: opening an org buffer that contains an 
      (and (not (member org-archive-tag (org-get-tags)))
           (or (not (org-at-heading-p))
               (org-string-nw-p (org-get-heading t t t t))))))
-  :config (org-roam-db-autosync-mode))   ; re-reads a file into the database each time it is saved
+  :config
+  (org-roam-db-autosync-mode)   ; re-reads a file into the database each time it is saved
+  ;; org-roam-id.el advises org-id-find to answer from the database, whose
+  ;; positions go stale when Syncthing changes a file this Emacs never saves;
+  ;; Org's own lookup searches the live buffer and is always current.
+  (advice-remove 'org-id-find #'org-roam-id-find))
 #+end_src
+- [2026-12-08 Tue] The ~org-roam-id-find~ advice is removed in =:config=, so ~org-id-find~ uses Org's own search of the file. Before: the ABPath 2025 report ID (33c32802) in career.org resolved to "Maintain medical license and board certifications", 17 lines above, from the stale database; Org's ~org-find-entry-with-id~ in the same buffer returned the right line (14607). Re-reading career.org into the database takes 17.8 s, too slow to run on every revert. org-roam-ui finds nodes with ~org-roam-id-at-point~, not ~org-id-find~, so the graph is unaffected.
 - [2026-12-06 Sun] org-roam advises ~org-id-find~ (=org-roam-id-find=) to answer from its database, and autosync re-reads a file only when it is saved in this Emacs. A file changed on disk by Syncthing and never saved here keeps its old node positions: on 2026-12-06, 8 agenda files had database hashes that differed from the files on disk, and an ID link into personal.org resolved about 10 lines early; ~org-roam-db-update-file~ on the 8 files took 63 seconds. Code that needs the live position searches the file =org-id-locations= names with ~org-id-find-id-in-file~ (the [[id:d47c3c3c-eba9-42cd-bd23-d834d3df666b][Merged daily work view]] does this in =js/xz-id-marker=).
 - [2026-11-18 Wed] Claude session "org-roam-ui-graph": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "25a6135f-0267-4829-8470-8c5d7a8e66d6" "/home/jeszyman/repos/org")][resume]]
 **** org-roam-ui
