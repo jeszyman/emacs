@@ -8256,6 +8256,8 @@ echo "FAIL: new void-variable errors=$new glossary=$gl table-widget=$tw"; exit 1
 #+end_src
 **** persistent-scratch
 #+begin_src emacs-lisp
+(setq initial-major-mode 'org-mode)
+
 (use-package persistent-scratch
   :config
   (persistent-scratch-setup-default))
