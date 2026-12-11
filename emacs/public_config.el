@@ -3700,6 +3700,8 @@ time nor a C-g during it can stop the rest of the hook, including
   )
 ;; persistent-scratch
 
+(setq initial-major-mode 'org-mode)
+
 (use-package persistent-scratch
   :config
   (persistent-scratch-setup-default))
