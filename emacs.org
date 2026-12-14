@@ -1075,6 +1075,7 @@ https://www.reddit.com/r/emacs/comments/18mvqez/how_can_i_create_inputs_and_butt
 :ID:       990e6299-2050-44ad-ab5e-e95ac1b03c12
 :END:
 - https://github.com/rougier/svg-tag-mode
+- [2026-12-14 Mon] On jeff-pad, Emacs draws 1,419 color emoji from Noto Color Emoji at the same width as 💻, so these emoji keep agenda columns aligned. FiraCode Nerd Font is installed, but Emacs draws its Font Awesome icons as the wrong characters and does not draw its 6,896 Material Design icons. Evidence: a screen capture of an Emacs buffer on 2026-12-14, in which only an 11-emoji shortlist was checked by eye. The proposed agenda marks that use 💻 and 👣 are the work.org idea [[id:0687dc8f-d68e-4853-aeba-8a43394db7e5][Computer and physical work marks]].
 
 #+BEGIN_SRC emacs-lisp
     ;; Window Appearace
