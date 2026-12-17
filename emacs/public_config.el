@@ -3566,7 +3566,7 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
   (add-to-list 'warning-suppress-log-types '(org-element)))
 ;; org-roam
 
-;; [[https://github.com/org-roam/org-roam][GitHub]]. Used only as the index of =:ID:= headings and =[[id:]]= links that org-roam-ui draws; its note-taking commands are not used, so it writes nothing to org files, only its database =~/.emacs.d/org-roam.db=.
+;; [[https://github.com/org-roam/org-roam][GitHub]]. Used only as the index of =:ID:= headings and =[[id:]]= links that org-roam-ui draws; its note-taking commands are not used, so it writes nothing to org files, only its database =~/.emacs.d/org-roam.db=. The database is updated when Emacs starts and by =M-x org-roam-db-sync=, so the graph lacks headings and links added since then.
 
 (use-package org-roam
   :custom
@@ -3586,8 +3586,11 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
      (and (not (member org-archive-tag (org-get-tags)))
           (or (not (org-at-heading-p))
               (org-string-nw-p (org-get-heading t t t t))))))
+  ;; Re-reading a file into the database after each save, autosaves included,
+  ;; blocks Emacs for 2 to 8 s on the large org files.
+  (org-roam-db-update-on-save nil)
   :config
-  (org-roam-db-autosync-mode)   ; re-reads a file into the database each time it is saved
+  (org-roam-db-autosync-mode)   ; re-reads changed files into the database when Emacs starts
   ;; org-roam-id.el advises org-id-find to answer from the database, whose
   ;; positions go stale when Syncthing changes a file this Emacs never saves;
   ;; Org's own lookup searches the live buffer and is always current.
