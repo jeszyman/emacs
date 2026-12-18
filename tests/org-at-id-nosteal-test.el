@@ -83,3 +83,29 @@ above it shifted the text, and the helper ran at the heading before it."
           (should (equal seen id)))
       (let ((b (find-buffer-visiting file))) (when b (with-current-buffer b (set-buffer-modified-p nil)) (kill-buffer b)))
       (delete-file file))))
+
+(ert-deftest nosteal-error-leaves-buffer-unchanged ()
+  "When FN signals after editing, the helper undoes FN's edits and the buffer stays unmodified.
+2026-12-18: org-todo DONE on the Chaudhuri lab meeting series stopped with
+inhibited-interaction after writing LAST_REPEAT and a +1d Saturday timestamp,
+and those half-made edits stayed in the unsaved career.org buffer."
+  (let* ((file (make-temp-file "nosteal" nil ".org"))
+         (id "dddd1111-2222-3333-4444-nosteal0errr")
+         (text (concat "* TODO Series\n:PROPERTIES:\n:ID:       " id "\n:END:\n- <2026-12-18 Fri 09:00>\n"))
+         res)
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert text))
+          (with-current-buffer (find-file-noselect file)
+            (org-mode)
+            (org-id-add-location id file))
+          (setq res (js/org-at-id-nosteal
+                     id (lambda ()
+                          (org-entry-put nil "LAST_REPEAT" "[2026-12-18 Fri 12:25]")
+                          (signal 'inhibited-interaction nil))))
+          (should (string-prefix-p "ERROR:" res))
+          (with-current-buffer (find-buffer-visiting file)
+            (should (equal (buffer-string) text))
+            (should-not (buffer-modified-p))))
+      (let ((b (find-buffer-visiting file))) (when b (with-current-buffer b (set-buffer-modified-p nil)) (kill-buffer b)))
+      (delete-file file))))

@@ -2174,7 +2174,8 @@ emacsclient -e "(progn (find-file \"$1\") \
 For programmatic edits from emacsclient --eval. Saves the buffer.
 A prompt opened inside an --eval blocks every emacsclient call until someone answers it
 in the Emacs frame, so FN runs with `inhibit-interaction': any minibuffer read signals
-instead, and the call returns \"ERROR: ...\" with the buffer left unsaved.
+instead, and the call returns \"ERROR: ...\" with FN's edits undone, so the buffer is as
+it was before the call (an unmodified buffer stays unmodified).
 State-change notes are logged as timestamps and written at once (no *Org Note* buffer),
 and a changed-on-disk file is reread without asking."
   (condition-case err
@@ -2196,16 +2197,31 @@ and a changed-on-disk file is reread without asking."
             (with-current-buffer (marker-buffer m)
               ;; A region left active in the buffer would make org-schedule,
               ;; org-todo and org-set-tags act on every heading inside it.
-              (let ((mark-active nil))
-                (org-with-wide-buffer
-                 (goto-char m)
-                 (prog1 (funcall fn)
-                   ;; `org-add-log-setup' adds the note to the global hook; the
-                   ;; buffer's own `post-command-hook' is buffer-local, so check both.
-                   (when (or (memq 'org-add-log-note post-command-hook)
-                             (memq 'org-add-log-note (default-value 'post-command-hook)))
-                     (org-add-log-note))
-                   (let ((inhibit-message t)) (save-buffer))))))
+              (let ((mark-active nil)
+                    ;; An error inside FN (a prompt under `inhibit-interaction')
+                    ;; can stop a multi-step edit such as a repeating DONE halfway;
+                    ;; the change group lets the error path undo what FN wrote.
+                    (group (prepare-change-group))
+                    (was-modified (buffer-modified-p))
+                    (finished nil))
+                (unwind-protect
+                    (progn
+                      (activate-change-group group)
+                      (prog1
+                          (org-with-wide-buffer
+                           (goto-char m)
+                           (prog1 (funcall fn)
+                             ;; `org-add-log-setup' adds the note to the global hook; the
+                             ;; buffer's own `post-command-hook' is buffer-local, so check both.
+                             (when (or (memq 'org-add-log-note post-command-hook)
+                                       (memq 'org-add-log-note (default-value 'post-command-hook)))
+                               (org-add-log-note))
+                             (let ((inhibit-message t)) (save-buffer))))
+                        (setq finished t)))
+                  (if finished
+                      (accept-change-group group)
+                    (cancel-change-group group)
+                    (unless was-modified (set-buffer-modified-p nil))))))
           (move-marker m nil)))
     (error (format "ERROR: %S" err))))
 #+end_src
