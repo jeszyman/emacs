@@ -7801,6 +7801,8 @@ Suppress zenuml/core stderr popup on every mermaid eval.
 #+end_src
 
 **** org-edna
+- The property =:TRIGGER: self todo!("TODO")= returns a heading that has no date to TODO each time it is marked DONE, and =:LOGGING: DONE(!)= keeps the date of each completion in the LOGBOOK. Two completions on a scratch copy were both logged [2026-12-18 Fri]. Morning mobility in personal.org uses the pair.
+
 #+begin_src emacs-lisp
 (use-package org-edna
   :ensure t
