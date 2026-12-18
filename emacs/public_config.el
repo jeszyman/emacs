@@ -4186,6 +4186,48 @@ carries the :from and :to states."
 (add-hook 'org-after-todo-state-change-hook #'js/repeat-ts-cron--prepare)
 (add-hook 'org-trigger-hook #'js/repeat-ts-cron--on-done)
 
+(defun js/repeat-ts-cron-cycle ()
+  "Mark the repeating entry at point DONE, then check that it moved to its next date.
+For a :REPEAT_TS_CRON: entry the body timestamp must equal the rule's next match, and
+for a :REPEAT_CRON: entry SCHEDULED must change.  The entry must be open again and its
+LOGBOOK must hold a DONE line stamped today.  Any other result signals an error, so
+`js/org-at-id-nosteal' undoes the edit.  Return a line naming the old and new date."
+  (org-back-to-heading t)
+  (let* ((ts-rule (org-entry-get nil js/repeat-ts-cron-prop))
+         (cron-rule (org-entry-get nil "REPEAT_CRON"))
+         (old-ts (save-excursion (and (js/repeat-ts-cron--find) (match-string-no-properties 0))))
+         (expected (and ts-rule old-ts (js/repeat-ts-cron--next ts-rule old-ts)))
+         (old-sched (org-entry-get nil "SCHEDULED"))
+         (today (format-time-string "%Y-%m-%d")))
+    (unless (or ts-rule cron-rule)
+      (error "js/repeat-ts-cron-cycle: entry has no REPEAT_TS_CRON or REPEAT_CRON"))
+    (when (and ts-rule (not expected))
+      (error "js/repeat-ts-cron-cycle: no body timestamp or no match for rule %s" ts-rule))
+    (org-todo "DONE")
+    ;; With `org-inhibit-logging' bound to note, org queues the state line on
+    ;; `post-command-hook', which never runs inside an --eval; write it now.
+    (when (or (memq 'org-add-log-note post-command-hook)
+              (memq 'org-add-log-note (default-value 'post-command-hook)))
+      (org-add-log-note))
+    (org-back-to-heading t)
+    (let ((state (org-get-todo-state))
+          (new-ts (save-excursion (and (js/repeat-ts-cron--find) (match-string-no-properties 0))))
+          (new-sched (org-entry-get nil "SCHEDULED"))
+          (logged (save-excursion
+                    (re-search-forward (concat "^[ \t]*- State \"DONE\" .*\\[" today)
+                                       (org-entry-end-position) t))))
+      (cond
+       ((member state org-done-keywords)
+        (error "js/repeat-ts-cron-cycle: entry stayed %s" state))
+       ((and ts-rule (not (equal new-ts expected)))
+        (error "js/repeat-ts-cron-cycle: timestamp is %s, rule gives %s" new-ts expected))
+       ((and cron-rule (not ts-rule) (equal new-sched old-sched))
+        (error "js/repeat-ts-cron-cycle: SCHEDULED stayed %s" old-sched))
+       ((not logged)
+        (error "js/repeat-ts-cron-cycle: no DONE line for today in the LOGBOOK")))
+      (format "%s: %s -> %s" (org-get-heading t t t t)
+              (if ts-rule old-ts old-sched) (if ts-rule new-ts new-sched)))))
+
 ;; - A heading with =:REPEAT_CRON:= and =:REPEAT_SKIP: NAME= never lands on a day listed in =~/.cache/repeat-skip/NAME= (one date per line). Marking it DONE moves it to the next rule match not on the list. =NAME= is =school= for the school drop-off and pickups; =day-capacity no-school= writes that list from the school calendar every 6 hours, and after each write jeff-beast moves any marked open heading that stands on a listed day. With no list file, the rule applies alone. Test: =tests/repeat-skip-test.el=.
 
 (defvar js/repeat-skip-prop "REPEAT_SKIP"
