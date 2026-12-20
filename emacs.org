@@ -3,7 +3,8 @@
 :ID:       a49abc44-8e71-4a1a-bd35-a77849427c94
 :END:
 
-- [2026-11-24 Tue] Claude session "school-day-repeats": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "60af0f73-7cba-496c-9732-2ab8308f690c" "/home/jeszyman/repos/org")][resume]]
+- Claude sessions
+  - [2026-11-24 Tue] "school-day-repeats": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "60af0f73-7cba-496c-9732-2ab8308f690c" "/home/jeszyman/repos/org")][resume]]
 
 ** Plans
 :PROPERTIES:
@@ -2153,7 +2154,8 @@ https://www.reddit.com/r/emacs/comments/179t67l/window_management_share_your_dis
 :END:
 
 - The Markdown and HTML export program, =emacs_export_header_to_markdown.py=, and its tests moved to [[file:~/repos/html/html.org][html.org]] on [2026-11-19 Thu].
-- [2026-10-13 Tue] Claude session "spatial-manager-method-review": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "717ce2fb-7131-4c78-a495-0a6fb29b1a5a" "/home/jeszyman/repos/spatial-rads")][resume]]
+- Claude sessions
+  - [2026-10-13 Tue] "spatial-manager-method-review": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "717ce2fb-7131-4c78-a495-0a6fb29b1a5a" "/home/jeszyman/repos/spatial-rads")][resume]]
 *** org_export_to_beamer.sh
 :PROPERTIES:
 :ID:       3aa1ed51-12ed-4ca3-b0fb-6462c0a2ce5a
@@ -5033,7 +5035,9 @@ A file link to a PDF that ends in =::N= opens the PDF at page N in okular. Usage
                           "-c" (expand-file-name file))))
         (t . "setsid -w xdg-open \"%s\"")))
 #+end_src
-- [2026-10-17 Sat] Claude session "pdf-page-links": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "a6e41e04-70ae-4f4c-800b-532268cdfd14" "/home/jeszyman/repos/gastronomy")][resume]]
+
+- Claude sessions
+  - [2026-10-17 Sat] "pdf-page-links": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "a6e41e04-70ae-4f4c-800b-532268cdfd14" "/home/jeszyman/repos/gastronomy")][resume]]
 
 ****** okular: insert a link to the page shown in okular
 
@@ -5142,7 +5146,9 @@ Each ={{{macro}}}= call is displayed as its expansion, computed by Org's own =or
                            (text (org-macro-expand el org-macro-templates)))
                       (if text text input-str)))))))
 #+end_src
-- [2026-10-09 Fri] Claude session "org-macro-display-and-gate-fix": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "6159e900-def3-4eb3-95a1-7bac88754e83" "/home/jeszyman")][resume]]
+
+- Claude sessions
+  - [2026-10-09 Fri] "org-macro-display-and-gate-fix": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "6159e900-def3-4eb3-95a1-7bac88754e83" "/home/jeszyman")][resume]]
 ****** Where macro definitions and values come from
 :PROPERTIES:
 :ID:       277ae535-55ce-4d04-b6d5-0f9feb6623e4
@@ -5433,7 +5439,9 @@ https://chatgpt.com/c/670d4cb7-5c08-8005-bec8-a2800e4bd0c4
 (setq org-heading-regexp "^[[:space:]]*\\(\\*+\\)\\(?: +\\(.*?\\)\\)?[ \t]*\\(:[[:alnum:]_@#%:]+:\\)?[ \t]*$")
 
 #+end_src
-- [2026-10-21 Wed] Claude session "rmeth-disclosure-noblocking": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "c8ea3105-a180-4491-8a74-1f1033dec4eb" "/home/jeszyman/repos/org")][resume]]
+
+- Claude sessions
+  - [2026-10-21 Wed] "rmeth-disclosure-noblocking": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "c8ea3105-a180-4491-8a74-1f1033dec4eb" "/home/jeszyman/repos/org")][resume]]
 
 
 ****** org-blank-before-new-entry
@@ -5612,7 +5620,9 @@ Without ARG, run `org-agenda-open-link'."
   (define-key org-agenda-mode-map (kbd "C-c C-o") 'my-org-agenda-open-link))
 
 #+end_src
-- [2026-10-18 Sun] Claude session "org-link-new-window": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "65eec017-7771-45f5-942f-53b559728e32" "/home/jeszyman/repos/emacs")][resume]]
+
+- Claude sessions
+  - [2026-10-18 Sun] "org-link-new-window": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "65eec017-7771-45f5-942f-53b559728e32" "/home/jeszyman/repos/emacs")][resume]]
 
 ***** Checkboxes
 :PROPERTIES:
@@ -5747,8 +5757,10 @@ Update every agenda line for that heading."
 (with-eval-after-load 'org-agenda
   (define-key org-agenda-mode-map (kbd "C-c r") #'my/org-agenda-reset-entry))
 #+end_src
-- [2026-10-17 Sat] Claude session "org-checkbox-auto-done": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "04213352-5437-40e4-8162-1629832a876b" "/home/jeszyman/repos/org")][resume]]
-- [2026-12-06 Sun] Claude session "org-checkbox-partial-half": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "9abbfe53-097f-44d0-bfb1-7ff5c25a7174" "/home/jeszyman")][resume]]
+
+- Claude sessions
+  - [2026-12-06 Sun] "org-checkbox-partial-half": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "9abbfe53-097f-44d0-bfb1-7ff5c25a7174" "/home/jeszyman")][resume]]
+  - [2026-10-17 Sat] "org-checkbox-auto-done": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "04213352-5437-40e4-8162-1629832a876b" "/home/jeszyman/repos/org")][resume]]
 ***** Capture
 #+begin_src emacs-lisp
 ;; Make C-o a prefix key
@@ -8015,7 +8027,9 @@ nested glossary-type heading, which would crash collection under
         (setq buffer-file-name nil)))
     (should-not scheduled)))
 #+end_src
-- [2026-10-05 Mon] Claude session "org-glossary-fontlock-fix": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "0829b881-7c41-4fe9-a03a-d6d41b10ce52" "/home/jeszyman")][resume]]
+
+- Claude sessions
+  - [2026-10-05 Mon] "org-glossary-fontlock-fix": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "0829b881-7c41-4fe9-a03a-d6d41b10ce52" "/home/jeszyman")][resume]]
 
 **** [[id:45e28300-51fd-4ce7-aed1-15dca15022d4][Org-mode]]
 **** org-include-inline
@@ -8116,7 +8130,8 @@ Regression test, run in the live daemon: opening an org buffer that contains an 
 #+end_src
 - [2026-12-08 Tue] The ~org-roam-id-find~ advice is removed in =:config=, so ~org-id-find~ uses Org's own search of the file. Before: the ABPath 2025 report ID (33c32802) in career.org resolved to "Maintain medical license and board certifications", 17 lines above, from the stale database; Org's ~org-find-entry-with-id~ in the same buffer returned the right line (14607). Re-reading career.org into the database takes 17.8 s, too slow to run on every revert. org-roam-ui finds nodes with ~org-roam-id-at-point~, not ~org-id-find~, so the graph is unaffected.
 - [2026-12-06 Sun] org-roam advises ~org-id-find~ (=org-roam-id-find=) to answer from its database, and autosync re-reads a file only when it is saved in this Emacs. A file changed on disk by Syncthing and never saved here keeps its old node positions: on 2026-12-06, 8 agenda files had database hashes that differed from the files on disk, and an ID link into personal.org resolved about 10 lines early; ~org-roam-db-update-file~ on the 8 files took 63 seconds. Code that needs the live position searches the file =org-id-locations= names with ~org-id-find-id-in-file~ (the [[id:d47c3c3c-eba9-42cd-bd23-d834d3df666b][Merged daily work view]] does this in =js/xz-id-marker=).
-- [2026-11-18 Wed] Claude session "org-roam-ui-graph": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "25a6135f-0267-4829-8470-8c5d7a8e66d6" "/home/jeszyman/repos/org")][resume]]
+- Claude sessions
+  - [2026-11-18 Wed] "org-roam-ui-graph": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "25a6135f-0267-4829-8470-8c5d7a8e66d6" "/home/jeszyman/repos/org")][resume]]
 **** org-roam-ui
 
 [[https://github.com/org-roam/org-roam-ui][GitHub]]. Browser graph of the org-roam database: =M-x org-roam-ui-mode= serves it at http://127.0.0.1:35901 and follows the heading at point.
