@@ -3128,6 +3128,7 @@ https://bitspook.in/blog/using-org-mode-as-an-sql-playground/
 - Bulk change tags
   - https://emacs.stackexchange.com/questions/19540/can-i-batchly-set-tags-in-org-mode
 - Add or mod with C-c C-c at headline or C-c C-q inside
+- A tag holds only letters, numbers, =_=, and =@= (Org manual, "Tags"), and Org's own =org-tag-re= also admits =#= and =%=. A hyphen is not a tag character, so Org reads a trailing =:mod:sci-req:= as part of the heading title, =org-get-tags= returns no tags for that heading, and a tag search does not find it. Use =_= in a tag name, as in =sci_req= and =bioinfo_dev=.
 **** Variables
 - https://stackoverflow.com/questions/20033467/setting-a-local-file-variable-in-emacs-org-mode
 **** Scheduling and time
