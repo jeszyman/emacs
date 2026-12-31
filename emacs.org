@@ -2913,6 +2913,7 @@ https://github.com/makuto/KeepToOrg
 
   #+ATTR_ORG: :width 300
   [[file:/usr/share/backgrounds/hp-wallpaper.jpg]]
+- Pasting a copied image into an org file needs no package: =M-x yank-media= (Emacs 29 and later, Org 9.7 handlers) saves the clipboard image as an attachment of the heading at point and inserts its link, so org-download is not needed ([[https://orgmode.org/manual/Drag-and-Drop-_0026-yank_002dmedia.html][Org manual: Drag and Drop & yank-media]]). Checked on 2026-12-31 in Emacs 30.1 with Org 9.7.11 on a scratch file in batch; a paste from the live clipboard was not tested.
 
 
 **** Interfaces
