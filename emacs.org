@@ -4995,6 +4995,11 @@ Prefers the region captured by `js/org-mark-dispatch', else the live region."
 (with-eval-after-load 'org
   (key-chord-define org-mode-map "NN" #'js/org-mark-note))
 #+end_src
+
+- [2027-01-01 Fri] A link guide (a guide mark that opens with an =[[id:]]= link) is drawn by the display code in this heading, not by the org-transclusion package: with 10 transclusions a save took 408 ms against 13 ms, and the transcluded text closed after each of Claude's edits ([[file:docs/2027-01-01-guide-transclusion-research.md][research report]], measured on jeff-pad with Org 9.7.11).
+- [2027-01-01 Fri] Org 9.8 adds a =:preview= link parameter ("Org links support a new parameter =:preview= that can be used to preview arbitrary link types", https://orgmode.org/Changes.html); Org 9.7.11 here does not have it. When Org is upgraded to 9.8, the display code for link guides can be replaced by that parameter.
+- Claude sessions
+  - [2027-01-01 Fri] "results-intro-link-guides": [[elisp:(start-process "claude-resume" nil (expand-file-name "~/.claude/bin/claude-resume") "3babe133-870a-4f4b-ae76-f6237287825a" "/home/jeszyman/repos/spatial-rads")][resume]]
 ****** org.hl                                                           :yas:
 #+begin_src bash :comment no :tangle ~/repos/basecamp/emacs/public_yasnippets/org-mode/org.hl
 # -*- mode: snippet -*-
