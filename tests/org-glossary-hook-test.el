@@ -99,6 +99,24 @@ the matcher is scheduled however often the buffer is fontified."
             (should (vectorp org-glossary--term-matcher)))
         (kill-buffer view)))))
 
+(ert-deftest js/org-ref-glossary-link-has-no-lookup ()
+  "Coloring a line with a glossary link does not run org-ref's lookup of the entry."
+  (require 'org-ref-glossary)
+  (should-not org-ref-activate-glossary-links)
+  (should-not (seq-filter (lambda (entry)
+                            (eq (plist-get (cdr entry) :activate-func) 'or-activate-glossary))
+                          org-link-parameters))
+  (let ((calls 0))
+    (cl-letf (((symbol-function 'or-parse-glossary-entry)
+               (lambda (&rest _) (setq calls (1+ calls)) nil))
+              ((symbol-function 'or-parse-acronym-entry)
+               (lambda (&rest _) (setq calls (1+ calls)) nil)))
+      (with-temp-buffer
+        (insert "* Heading\n\nText with [[gls:term]], [[Gls:term]], and [[glspl:term]].\n")
+        (delay-mode-hooks (org-mode))
+        (font-lock-fontify-region (point-min) (point-max))
+        (should (= calls 0))))))
+
 (defun js/org-marks-test--faces (text)
   "Faces at the first occurrence of TEXT in the current buffer, as a list."
   (save-excursion

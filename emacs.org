@@ -7984,6 +7984,7 @@ marked DONE, e.g.
 - [2026-10-20 Tue] A subtree export (the batch export program run on one heading) never finished with org-glossary loaded: its term collection scans the whole file with ~org-element-cache-map~ while the export copy is still narrowed to the subtree, and in Org 9.7.11 that scan restarts its traversal at the narrowed end forever (979,196 restarts in 90 s, point one character past the subtree end). Whole-file exports never hit it. Advice that widens the buffer around ~org-glossary--get-terms-cached~ and ~org-glossary--strip-headings~ fixes it: a 40-line heading then exports in 12.6 s against 2.5 s without org-glossary (one run each). The same glossary block sets the HTML templates that link only a term's first use; it loads only for a heading holding a =#+print_glossary:= keyword (emacs.org line ~2272, committed 0c94f71).
 - [2026-12-22 Tue] In the live personal.org buffer, ~org-glossary-mode~ was on but ~org-glossary--term-matcher~ was nil, so every ~org-table-align~ stopped in ~org-glossary--term-search-forward~ with =(wrong-type-argument arrayp nil)=, and the personal review's dashboard tables came out missing rows. Turning the mode off and on in that buffer rebuilt the matcher and cured it. What left the matcher empty was not found.
 - [2027-01-01 Fri] The same empty matcher in the live spatial-rads.org buffer stopped font-lock at the glossary keyword on each redraw: the inline marks, whose keywords come after it, showed no face, typing lagged, and 966 of the 1,000 lines in =*Messages*= were this error. The buffer held the list of term sources but no terms, which is the state a quit or an error during the term scan of ~org-glossary-mode~ leaves; which of the two happened is not known. ~org-glossary-update-terms~ in the buffer cured it (2.5 s, 204 terms). ~js/org-glossary--fontify-needs-matcher~ now makes the keyword find nothing while the matcher is missing and schedules one rebuild; test ~js/org-glossary-missing-matcher-keeps-font-lock~. On 2027-01-01 the matcher was missing in eight buffers on jeff-pad, two of them indirect buffers (=spatial-rads.org::Results=, =science.org::Project Map=), and in one on jeff-beast. An indirect buffer takes its base buffer's terms in the rebuild; test ~js/org-glossary-rebuild-takes-base-matcher~.
+- [2027-01-01 Fri] Typing in the Results view of spatial-rads.org (1.1 MB) lagged because org-ref's glossary feature parsed the buffer for each =gls= and =Gls= link whenever the link's line was colored. Coloring one line took 3.0 s (mean of 5 runs) with org-ref's lookup on, and 15 ms (mean of 20 runs, a line with 2 glossary links) with it off. ~js/org-ref-glossary-no-lookup~ removes the lookup when org-ref loads; test ~js/org-ref-glossary-link-has-no-lookup~.
 
 #+begin_src emacs-lisp
 (use-package org-glossary
@@ -8090,6 +8091,36 @@ The first call without a matcher schedules one rebuild of it."
     nil))
 (with-eval-after-load 'org-glossary
   (advice-add 'org-glossary--fontify-find-next :around #'js/org-glossary--fontify-needs-matcher))
+
+;; org-ref, the citation package, loads org-ref-glossary, which registers the
+;; glossary link types a second time (gls, Gls, glspl, and Glspl, with glsdesc,
+;; glssymbol, and glslink of its own) and gives each one the activate function
+;; `or-activate-glossary'. Font-lock calls that function for every such link
+;; each time the link's line is colored, and the function parses the buffer to
+;; look the entry up in org-ref's own glossary format. Our terms are defined
+;; for org-glossary, so the lookup finds nothing, caches nothing, and parses
+;; the buffer again at the next coloring. The function below removes the
+;; lookup from those link types.
+;; The org-ref of 2024-06-02 (on jeff-beast) does the same lookup in the
+;; link's face function, `org-ref-glossary-face-fn', and skips it when
+;; `org-ref-activate-glossary-links' is nil. The org-ref of 2025-12-06 (on
+;; jeff-pad) no longer reads that variable. The function sets both.
+;; Undo for one type: (org-link-set-parameters "gls" :activate-func #'or-activate-glossary)
+(defvar org-ref-activate-glossary-links)
+
+(defun js/org-ref-glossary-no-lookup ()
+  "Stop org-ref from looking up the entry of each glossary link.
+Return the link types whose activate function was removed."
+  (setq org-ref-activate-glossary-links nil)
+  (let (types)
+    (dolist (entry org-link-parameters)
+      (when (eq (plist-get (cdr entry) :activate-func) 'or-activate-glossary)
+        (org-link-set-parameters (car entry) :activate-func nil)
+        (push (car entry) types)))
+    types))
+
+(with-eval-after-load 'org-ref-glossary
+  (js/org-ref-glossary-no-lookup))
 ;; Auto-enable ON (2026-07-24). The factorial startup hang is fixed by the
 ;; override above, so org-glossary-mode is enabled in every org buffer via this
 ;; hook. Caveat: org-alert force-opens all agenda files at startup, so many large
@@ -8219,6 +8250,24 @@ the matcher is scheduled however often the buffer is fontified."
             (js/org-glossary--rebuild-matcher view)
             (should (vectorp org-glossary--term-matcher)))
         (kill-buffer view)))))
+
+(ert-deftest js/org-ref-glossary-link-has-no-lookup ()
+  "Coloring a line with a glossary link does not run org-ref's lookup of the entry."
+  (require 'org-ref-glossary)
+  (should-not org-ref-activate-glossary-links)
+  (should-not (seq-filter (lambda (entry)
+                            (eq (plist-get (cdr entry) :activate-func) 'or-activate-glossary))
+                          org-link-parameters))
+  (let ((calls 0))
+    (cl-letf (((symbol-function 'or-parse-glossary-entry)
+               (lambda (&rest _) (setq calls (1+ calls)) nil))
+              ((symbol-function 'or-parse-acronym-entry)
+               (lambda (&rest _) (setq calls (1+ calls)) nil)))
+      (with-temp-buffer
+        (insert "* Heading\n\nText with [[gls:term]], [[Gls:term]], and [[glspl:term]].\n")
+        (delay-mode-hooks (org-mode))
+        (font-lock-fontify-region (point-min) (point-max))
+        (should (= calls 0))))))
 
 (defun js/org-marks-test--faces (text)
   "Faces at the first occurrence of TEXT in the current buffer, as a list."
