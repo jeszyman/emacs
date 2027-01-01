@@ -4409,19 +4409,27 @@ https://chatgpt.com/c/fe962d8c-eb34-42fe-b362-032a61d8b728
 #+end_src
 
 ***** Custom inline marks
-Registry-driven inline markup (modeled on John Kitchin's scimax-editmarks, rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>= (sigil empty for the original red highlight; the comment uses =<~ text ~>=). Type the Invoke key and it auto-expands; the delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
+:PROPERTIES:
+:ID:       8bd9994b-2652-41aa-a337-3c6ca066632f
+:END:
 
-| Type             | Invoke   | Sigil  | Role                | Export (LaTeX / HTML)             |
-|------------------+----------+--------+---------------------+-----------------------------------|
-| highlight red    | org.hl   | (none) | everyday marker     | colorbox / background span        |
-| highlight yellow | org.hy   | y      | everyday marker     | colorbox / background span        |
-| highlight green  | org.hg   | g      | everyday marker     | colorbox / background span        |
-| strong           | org.hi   | i      | loud / urgent       | bright colorbox / background span |
-| strike           | org.hx   | x      | cut / delete / done | sout / s                          |
-| key              | org.hb   | b      | emphasis / key term | bold colored / strong             |
-| note             | org.note | ~      | aside, recedes      | todo margin note / orange span    |
+Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jkitchin/scimax/blob/master/scimax-editmarks.org][scimax-editmarks]], rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>=. The red highlight has no sigil, and the note has a tilde in place of both the sigil and the brace. Typing a mark's shortcut (for example ~org.hl~ for the red highlight) expands it at once into an empty mark with the cursor inside, and its key chord wraps the selected text in the mark. The delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
 
-In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic.
+| Type             | Typed shortcut | Key chord      | Sigil  | Role                | Export (LaTeX / HTML)             | Claude in a review round                        |
+|------------------+----------------+----------------+--------+---------------------+-----------------------------------+-------------------------------------------------|
+| <12>             | <8>            | <6>            | <6>    | <8>                 | <8>                               | <10>                                            |
+| highlight red    | org.hl         | HH r           | (none) | everyday marker     | colorbox / background span        | none                                            |
+| highlight yellow | org.hy         | HH y           | y      | everyday marker     | colorbox / background span        | none                                            |
+| highlight green  | org.hg         | HH g           | g      | everyday marker     | colorbox / background span        | wraps the text it changed in the round          |
+| strong           | org.hi         | HH i           | i      | loud / urgent       | bright colorbox / background span | none                                            |
+| strike           | org.hx         | HH x           | x      | cut / delete / done | sout / s                          | none                                            |
+| key              | org.hb         | HH b           | b      | emphasis / key term | bold colored / strong             | none                                            |
+| note             | org.note       | NN, or HH c    | ~      | aside, recedes      | todo margin note / orange span    | carries out the correction and deletes the note |
+| guide            | org.ho         | HH o           | o      | guide for a section | left out                          | reads it before it writes the section, keeps it |
+
+A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written on a line of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on a guide that is not closed on its line.
+
+In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic; guide is purple italic.
 
 Faces, one per mark.
 #+begin_src emacs-lisp
@@ -4455,6 +4463,10 @@ Faces, one per mark.
 (defface js/org-mark-key-face
   '((t :foreground "#61afef" :weight bold))
   "Key term / emphasis -- bold colored ink, no fill, <b{ ... }b>.")
+
+(defface js/org-mark-guide-face
+  '((t :foreground "#c678dd" :slant italic))
+  "Guide for a section, <o{ ... }o>: purple italic ink, no fill.")
 #+end_src
 
 The registry: each row is (NAME :open :close :face :export).
@@ -4466,7 +4478,8 @@ The registry: each row is (NAME :open :close :face :export).
     (hl-green  :open "<g{" :close "}g>" :face js/org-mark-hl-green-face  :export js/org-mark-export-hl-green)
     (strong    :open "<i{" :close "}i>" :face js/org-mark-strong-face    :export js/org-mark-export-strong)
     (strike    :open "<x{" :close "}x>" :face js/org-mark-strike-face    :export js/org-mark-export-strike)
-    (key       :open "<b{" :close "}b>" :face js/org-mark-key-face       :export js/org-mark-export-key))
+    (key       :open "<b{" :close "}b>" :face js/org-mark-key-face       :export js/org-mark-export-key)
+    (guide     :open "<o{" :close "}o>" :face js/org-mark-guide-face     :export js/org-mark-export-guide))
   "Registry of custom inline Org marks.
 Each entry is (NAME :open STR :close STR :face FACE :export FN).  FN is
 called with (CONTENT BACKEND) and returns the replacement string emitted
@@ -4641,6 +4654,10 @@ The per-mark export functions referenced by the registry.
     (format "@@html:<strong style=\"color:#61afef\">%s</strong>@@"
             (org-html-encode-plain-text content)))
    (t content)))
+
+(defun js/org-mark-export-guide (_content _backend)
+  "Export a guide mark: nothing, on every backend."
+  "")
 #+end_src
 
 The export hook: rewrite marks to backend output before Org parses, skipping src/example/verbatim contexts and trimming the captured text.
@@ -4750,7 +4767,8 @@ Prefers the region captured by `js/org-mark-dispatch', else the live region."
     ("i" "strong" (lambda () (interactive) (js/org-mark-apply 'strong)))
     ("x" "strike" (lambda () (interactive) (js/org-mark-apply 'strike)))
     ("b" "key"    (lambda () (interactive) (js/org-mark-apply 'key)))
-    ("c" "note"   (lambda () (interactive) (js/org-mark-apply 'comment)))]])
+    ("c" "note"   (lambda () (interactive) (js/org-mark-apply 'comment)))
+    ("o" "guide"  (lambda () (interactive) (js/org-mark-apply 'guide)))]])
 
 (defun js/org-mark-dispatch ()
   "Capture the active region (if any) and open the inline-mark transient."
@@ -4835,7 +4853,16 @@ Prefers the region captured by `js/org-mark-dispatch', else the live region."
 # --
 <b\{$1\}b>
 #+end_src
-<~ this is a comment ~> and <{red}> <y{yellow}y> <g{green}g> <i{strong}i> <x{struck}x> <b{key}b> marks.
+****** org.ho                                                           :yas:
+#+begin_src bash :comment no :tangle ~/repos/basecamp/emacs/public_yasnippets/org-mode/org.ho
+# -*- mode: snippet -*-
+# key: org.ho
+# expand-env: ((yas-indent-line 'none))
+# condition: 'auto
+# --
+<o\{$1\}o>
+#+end_src
+<~ this is a comment ~> and <{red}> <y{yellow}y> <g{green}g> <i{strong}i> <x{struck}x> <b{key}b> <o{guide}o> marks.
 ***** Critique word counts
 :PROPERTIES:
 :ID:       7ddac6fa-310b-478c-9726-d59f02b0bcb8

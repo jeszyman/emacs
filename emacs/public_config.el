@@ -698,19 +698,24 @@ Requires pdfannots to be installed and on PATH."
 (setq org-startup-with-inline-images t)
 (setq org-hide-emphasis-markers t)
 ;; Custom inline marks
-;; Registry-driven inline markup (modeled on John Kitchin's scimax-editmarks, rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>= (sigil empty for the original red highlight; the comment uses =<~ text ~>=). Type the Invoke key and it auto-expands; the delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
 
-;; | Type             | Invoke   | Sigil  | Role                | Export (LaTeX / HTML)             |
-;; |------------------+----------+--------+---------------------+-----------------------------------|
-;; | highlight red    | org.hl   | (none) | everyday marker     | colorbox / background span        |
-;; | highlight yellow | org.hy   | y      | everyday marker     | colorbox / background span        |
-;; | highlight green  | org.hg   | g      | everyday marker     | colorbox / background span        |
-;; | strong           | org.hi   | i      | loud / urgent       | bright colorbox / background span |
-;; | strike           | org.hx   | x      | cut / delete / done | sout / s                          |
-;; | key              | org.hb   | b      | emphasis / key term | bold colored / strong             |
-;; | note             | org.note | ~      | aside, recedes      | todo margin note / orange span    |
+;; Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jkitchin/scimax/blob/master/scimax-editmarks.org][scimax-editmarks]], rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>=. The red highlight has no sigil, and the note has a tilde in place of both the sigil and the brace. Typing a mark's shortcut (for example ~org.hl~ for the red highlight) expands it at once into an empty mark with the cursor inside, and its key chord wraps the selected text in the mark. The delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
 
-;; In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic.
+;; | Type             | Typed shortcut | Key chord      | Sigil  | Role                | Export (LaTeX / HTML)             | Claude in a review round                        |
+;; |------------------+----------------+----------------+--------+---------------------+-----------------------------------+-------------------------------------------------|
+;; | <12>             | <8>            | <6>            | <6>    | <8>                 | <8>                               | <10>                                            |
+;; | highlight red    | org.hl         | HH r           | (none) | everyday marker     | colorbox / background span        | none                                            |
+;; | highlight yellow | org.hy         | HH y           | y      | everyday marker     | colorbox / background span        | none                                            |
+;; | highlight green  | org.hg         | HH g           | g      | everyday marker     | colorbox / background span        | wraps the text it changed in the round          |
+;; | strong           | org.hi         | HH i           | i      | loud / urgent       | bright colorbox / background span | none                                            |
+;; | strike           | org.hx         | HH x           | x      | cut / delete / done | sout / s                          | none                                            |
+;; | key              | org.hb         | HH b           | b      | emphasis / key term | bold colored / strong             | none                                            |
+;; | note             | org.note       | NN, or HH c    | ~      | aside, recedes      | todo margin note / orange span    | carries out the correction and deletes the note |
+;; | guide            | org.ho         | HH o           | o      | guide for a section | left out                          | reads it before it writes the section, keeps it |
+
+;; A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written on a line of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on a guide that is not closed on its line.
+
+;; In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic; guide is purple italic.
 
 ;; Faces, one per mark.
 
@@ -745,6 +750,10 @@ Requires pdfannots to be installed and on PATH."
   '((t :foreground "#61afef" :weight bold))
   "Key term / emphasis -- bold colored ink, no fill, <b{ ... }b>.")
 
+(defface js/org-mark-guide-face
+  '((t :foreground "#c678dd" :slant italic))
+  "Guide for a section, <o{ ... }o>: purple italic ink, no fill.")
+
 ;; The registry: each row is (NAME :open :close :face :export).
 
 (defvar js/org-marks
@@ -754,7 +763,8 @@ Requires pdfannots to be installed and on PATH."
     (hl-green  :open "<g{" :close "}g>" :face js/org-mark-hl-green-face  :export js/org-mark-export-hl-green)
     (strong    :open "<i{" :close "}i>" :face js/org-mark-strong-face    :export js/org-mark-export-strong)
     (strike    :open "<x{" :close "}x>" :face js/org-mark-strike-face    :export js/org-mark-export-strike)
-    (key       :open "<b{" :close "}b>" :face js/org-mark-key-face       :export js/org-mark-export-key))
+    (key       :open "<b{" :close "}b>" :face js/org-mark-key-face       :export js/org-mark-export-key)
+    (guide     :open "<o{" :close "}o>" :face js/org-mark-guide-face     :export js/org-mark-export-guide))
   "Registry of custom inline Org marks.
 Each entry is (NAME :open STR :close STR :face FACE :export FN).  FN is
 called with (CONTENT BACKEND) and returns the replacement string emitted
@@ -927,6 +937,10 @@ must protect it ourselves before wrapping it in a LaTeX command."
             (org-html-encode-plain-text content)))
    (t content)))
 
+(defun js/org-mark-export-guide (_content _backend)
+  "Export a guide mark: nothing, on every backend."
+  "")
+
 ;; The export hook: rewrite marks to backend output before Org parses, skipping src/example/verbatim contexts and trimming the captured text.
 
 (defun js/org-marks--protected-p (pos)
@@ -1032,7 +1046,8 @@ Prefers the region captured by `js/org-mark-dispatch', else the live region."
     ("i" "strong" (lambda () (interactive) (js/org-mark-apply 'strong)))
     ("x" "strike" (lambda () (interactive) (js/org-mark-apply 'strike)))
     ("b" "key"    (lambda () (interactive) (js/org-mark-apply 'key)))
-    ("c" "note"   (lambda () (interactive) (js/org-mark-apply 'comment)))]])
+    ("c" "note"   (lambda () (interactive) (js/org-mark-apply 'comment)))
+    ("o" "guide"  (lambda () (interactive) (js/org-mark-apply 'guide)))]])
 
 (defun js/org-mark-dispatch ()
   "Capture the active region (if any) and open the inline-mark transient."
@@ -3425,6 +3440,7 @@ With no marks, copies the current selection's display text."
   ;; flex styles
   (setq orderless-matching-styles '(orderless-literal orderless-regexp)))
 ;; org-edna
+;; - The property =:TRIGGER: self todo!("TODO")= returns a heading that has no date to TODO each time it is marked DONE, and =:LOGGING: DONE(!)= keeps the date of each completion in the LOGBOOK. Two completions on a scratch copy were both logged [2026-12-18 Fri]. Morning mobility in personal.org uses the pair.
 
 (use-package org-edna
   :ensure t
@@ -3458,6 +3474,7 @@ marked DONE, e.g.
 ;; - [2026-10-05 Mon] CPU profile of one revert plus full ~font-lock-ensure~ of career.org in the daemon, glossary mode on: 4.9 s (one run). ~org-glossary--fontify-find-next~ took 1138 samples, 30% of the profile, mostly in recursive ~org-glossary--within-definition-p~. Earlier the same day, a revert and tangle of emacs.org and a revert of career.org each held the daemon at 100% CPU for over 2 minutes. This profile does not reproduce that because glossary was not the slow step: a later profile found ~org-table-widget-mode~ spending 99.1% of a 670 s career.org revert measuring cell widths (see [[id:43dc6823-b58d-4d2e-bb5f-c1e904476b68][org-table-widget]]).
 ;; - [2026-10-05 Mon] A C-g during a slow career.org revert (11:07) left the buffer unfontified again: a quit is not an error, so ~with-demoted-errors~ did not catch it, and it stopped ~org-mode-hook~ before font-lock. ~jg/org-glossary-mode-maybe~ now schedules the mode on a 0.5 s idle timer instead of enabling it inside the hook; test ~jg/org-glossary-quit-keeps-font-lock~. The slow step was ~org-table-widget-mode~ (see [[id:43dc6823-b58d-4d2e-bb5f-c1e904476b68][org-table-widget]]).
 ;; - [2026-10-20 Tue] A subtree export (the batch export program run on one heading) never finished with org-glossary loaded: its term collection scans the whole file with ~org-element-cache-map~ while the export copy is still narrowed to the subtree, and in Org 9.7.11 that scan restarts its traversal at the narrowed end forever (979,196 restarts in 90 s, point one character past the subtree end). Whole-file exports never hit it. Advice that widens the buffer around ~org-glossary--get-terms-cached~ and ~org-glossary--strip-headings~ fixes it: a 40-line heading then exports in 12.6 s against 2.5 s without org-glossary (one run each). The same glossary block sets the HTML templates that link only a term's first use; it loads only for a heading holding a =#+print_glossary:= keyword (emacs.org line ~2272, committed 0c94f71).
+;; - [2026-12-22 Tue] In the live personal.org buffer, ~org-glossary-mode~ was on but ~org-glossary--term-matcher~ was nil, so every ~org-table-align~ stopped in ~org-glossary--term-search-forward~ with =(wrong-type-argument arrayp nil)=, and the personal review's dashboard tables came out missing rows. Turning the mode off and on in that buffer rebuilt the matcher and cured it. What left the matcher empty was not found.
 
 (use-package org-glossary
   :after org
