@@ -701,17 +701,17 @@ Requires pdfannots to be installed and on PATH."
 
 ;; Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jkitchin/scimax/blob/master/scimax-editmarks.org][scimax-editmarks]], rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>=. The red highlight has no sigil, and the note has a tilde in place of both the sigil and the brace. Typing a mark's shortcut (for example ~org.hl~ for the red highlight) expands it at once into an empty mark with the cursor inside, and its key chord wraps the selected text in the mark. The delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
 
-;; | Type             | Typed shortcut | Key chord      | Sigil  | Role                | Export (LaTeX / HTML)             | Claude in a review round                        |
-;; |------------------+----------------+----------------+--------+---------------------+-----------------------------------+-------------------------------------------------|
-;; | <12>             | <8>            | <6>            | <6>    | <8>                 | <8>                               | <10>                                            |
-;; | highlight red    | org.hl         | HH r           | (none) | everyday marker     | colorbox / background span        | none                                            |
-;; | highlight yellow | org.hy         | HH y           | y      | everyday marker     | colorbox / background span        | none                                            |
-;; | highlight green  | org.hg         | HH g           | g      | everyday marker     | colorbox / background span        | wraps the text it changed in the round          |
-;; | strong           | org.hi         | HH i           | i      | loud / urgent       | bright colorbox / background span | none                                            |
-;; | strike           | org.hx         | HH x           | x      | cut / delete / done | sout / s                          | none                                            |
-;; | key              | org.hb         | HH b           | b      | emphasis / key term | bold colored / strong             | none                                            |
-;; | note             | org.note       | NN, or HH c    | ~      | aside, recedes      | todo margin note / orange span    | carries out the correction and deletes the note |
-;; | guide            | org.ho         | HH o           | o      | guide for a section | left out                          | reads it before it writes the section, keeps it |
+;; | Type             | Typed shortcut | Key chord   | Sigil  | Role                | Export (LaTeX / HTML)             | Claude in a review round                        |
+;; |------------------+----------------+-------------+--------+---------------------+-----------------------------------+-------------------------------------------------|
+;; | <12>             | <8>            | <6>         | <6>    | <8>                 | <8>                               | <10>                                            |
+;; | highlight red    | org.hl         | HH r        | (none) | everyday marker     | colorbox / background span        | none                                            |
+;; | highlight yellow | org.hy         | HH y        | y      | everyday marker     | colorbox / background span        | none                                            |
+;; | highlight green  | org.hg         | HH g        | g      | everyday marker     | colorbox / background span        | wraps the text it changed in the round          |
+;; | strong           | org.hi         | HH i        | i      | loud / urgent       | bright colorbox / background span | none                                            |
+;; | strike           | org.hx         | HH x        | x      | cut / delete / done | sout / s                          | none                                            |
+;; | key              | org.hb         | HH b        | b      | emphasis / key term | bold colored / strong             | none                                            |
+;; | note             | org.note       | NN, or HH c | ~      | aside, recedes      | todo margin note / orange span    | carries out the correction and deletes the note |
+;; | guide            | org.ho         | HH o        | o      | guide for a section | left out                          | reads it before it writes the section, keeps it |
 
 ;; A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written on a line of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on a guide that is not closed on its line.
 
@@ -1544,6 +1544,38 @@ When called with two prefix arguments, ARG, run the original function without pr
   ;; after the current command cycle ensures we collapse last.
   (run-with-idle-timer 0 nil #'my-collapse-all-drawers))
 (define-key org-mode-map (kbd "C-c C-x b") 'my-org-tree-to-indirect-buffer)
+;; my/org-subtree-view-up
+
+(defun my/org-subtree-view-up ()
+  "Change this window's subtree view to the subtree one level up.
+The parent is shown as an outline with the cursor on the heading just left."
+  (interactive)
+  (unless (and (derived-mode-p 'org-mode)
+               (or (buffer-narrowed-p) (buffer-base-buffer)))
+    (user-error "This window is not showing a subtree view"))
+  (let* ((child (point-min))
+         (parent (save-excursion
+                   (save-restriction
+                     ;; The parent lies outside the narrowed region.
+                     (widen)
+                     (goto-char child)
+                     (org-back-to-heading t)
+                     (and (org-up-heading-safe) (point))))))
+    (unless parent (user-error "Already at a top-level heading"))
+    (widen)
+    (goto-char parent)
+    (org-narrow-to-subtree)
+    (org-fold-hide-subtree)
+    (org-fold-show-entry t)
+    (org-fold-show-children)
+    ;; Name the view as `org-tree-to-indirect-buffer' does: FILE::HEADING.
+    (when (buffer-base-buffer)
+      (rename-buffer (format "%s::%s" (buffer-name (buffer-base-buffer))
+                             (org-get-heading 'no-tags))
+                     t))
+    (goto-char child)
+    (set-window-start nil (point-min) t)))
+(define-key org-mode-map (kbd "C-c C-x ^") 'my/org-subtree-view-up)
 ;; Export
 ;; #+name: orgmode_export_general
 
@@ -3475,6 +3507,7 @@ marked DONE, e.g.
 ;; - [2026-10-05 Mon] A C-g during a slow career.org revert (11:07) left the buffer unfontified again: a quit is not an error, so ~with-demoted-errors~ did not catch it, and it stopped ~org-mode-hook~ before font-lock. ~jg/org-glossary-mode-maybe~ now schedules the mode on a 0.5 s idle timer instead of enabling it inside the hook; test ~jg/org-glossary-quit-keeps-font-lock~. The slow step was ~org-table-widget-mode~ (see [[id:43dc6823-b58d-4d2e-bb5f-c1e904476b68][org-table-widget]]).
 ;; - [2026-10-20 Tue] A subtree export (the batch export program run on one heading) never finished with org-glossary loaded: its term collection scans the whole file with ~org-element-cache-map~ while the export copy is still narrowed to the subtree, and in Org 9.7.11 that scan restarts its traversal at the narrowed end forever (979,196 restarts in 90 s, point one character past the subtree end). Whole-file exports never hit it. Advice that widens the buffer around ~org-glossary--get-terms-cached~ and ~org-glossary--strip-headings~ fixes it: a 40-line heading then exports in 12.6 s against 2.5 s without org-glossary (one run each). The same glossary block sets the HTML templates that link only a term's first use; it loads only for a heading holding a =#+print_glossary:= keyword (emacs.org line ~2272, committed 0c94f71).
 ;; - [2026-12-22 Tue] In the live personal.org buffer, ~org-glossary-mode~ was on but ~org-glossary--term-matcher~ was nil, so every ~org-table-align~ stopped in ~org-glossary--term-search-forward~ with =(wrong-type-argument arrayp nil)=, and the personal review's dashboard tables came out missing rows. Turning the mode off and on in that buffer rebuilt the matcher and cured it. What left the matcher empty was not found.
+;; - [2027-01-01 Fri] The same empty matcher in the live spatial-rads.org buffer stopped font-lock at the glossary keyword on each redraw: the inline marks, whose keywords come after it, showed no face, typing lagged, and 966 of the 1,000 lines in =*Messages*= were this error. The buffer held the list of term sources but no terms, which is the state a quit or an error during the term scan of ~org-glossary-mode~ leaves; which of the two happened is not known. ~org-glossary-update-terms~ in the buffer cured it (2.5 s, 204 terms). ~js/org-glossary--fontify-needs-matcher~ now makes the keyword find nothing while the matcher is missing and schedules one rebuild; test ~js/org-glossary-missing-matcher-keeps-font-lock~. On 2027-01-01 the matcher was missing in eight buffers on jeff-pad, two of them indirect buffers (=spatial-rads.org::Results=, =science.org::Project Map=), and in one on jeff-beast. An indirect buffer takes its base buffer's terms in the rebuild; test ~js/org-glossary-rebuild-takes-base-matcher~.
 
 (use-package org-glossary
   :after org
@@ -3537,6 +3570,49 @@ hook (including `global-font-lock-mode-enable-in-buffer')."
                  (not (bound-and-true-p org-glossary-mode)))
         (with-demoted-errors "org-glossary-mode failed: %S"
           (org-glossary-mode 1))))))
+;; org-glossary-mode installs its font-lock keyword before it scans for terms,
+;; so a quit or an error during the scan leaves the mode on with no term
+;; matcher. The keyword then stops fontification of the buffer in
+;; `org-glossary--term-search-forward' with (wrong-type-argument arrayp nil).
+;; No keyword after it is applied, and each redraw raises the error again.
+;; With no matcher the keyword finds nothing, and the term scan runs once more
+;; from an idle timer.
+;; To remove: (advice-remove 'org-glossary--fontify-find-next #'js/org-glossary--fontify-needs-matcher)
+(defvar-local js/org-glossary--rebuild-scheduled nil
+  "Non-nil once a rebuild of this buffer's missing term matcher was scheduled.")
+(defun js/org-glossary--rebuild-matcher (buf)
+  "Give BUF a term matcher when `org-glossary-mode' is on without one.
+A file's buffer scans for terms again. An indirect buffer takes the terms of
+its base buffer, as it did when it was cloned."
+  (when (buffer-live-p buf)
+    (with-current-buffer buf
+      (when (and (bound-and-true-p org-glossary-mode)
+                 (null org-glossary--term-matcher))
+        (with-demoted-errors "org-glossary rebuild failed: %S"
+          (let ((base (buffer-base-buffer)))
+            (if (not base)
+                (org-glossary-update-terms)
+              (js/org-glossary--rebuild-matcher base)
+              (dolist (var '(org-glossary--extra-term-sources
+                             org-glossary--terms
+                             org-glossary--term-matcher
+                             org-glossary--quicklookup-cache
+                             org-glossary--help-echo-cache
+                             org-glossary--fontified-snippet-cache))
+                (set var (buffer-local-value var base)))
+              (when org-glossary--term-matcher
+                (org-with-wide-buffer (font-lock-flush))))))))))
+(defun js/org-glossary--fontify-needs-matcher (orig &rest args)
+  "Call ORIG only when the buffer has a term matcher; otherwise find nothing.
+The first call without a matcher schedules one rebuild of it."
+  (if org-glossary--term-matcher
+      (apply orig args)
+    (unless js/org-glossary--rebuild-scheduled
+      (setq js/org-glossary--rebuild-scheduled t)
+      (run-with-idle-timer 1 nil #'js/org-glossary--rebuild-matcher (current-buffer)))
+    nil))
+(with-eval-after-load 'org-glossary
+  (advice-add 'org-glossary--fontify-find-next :around #'js/org-glossary--fontify-needs-matcher))
 ;; Auto-enable ON (2026-07-24). The factorial startup hang is fixed by the
 ;; override above, so org-glossary-mode is enabled in every org buffer via this
 ;; hook. Caveat: org-alert force-opens all agenda files at startup, so many large

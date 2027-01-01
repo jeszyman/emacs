@@ -55,6 +55,50 @@ nested glossary-type heading, which would crash collection under
               (kill-buffer buf))))
       (delete-file file))))
 
+(ert-deftest js/org-glossary-missing-matcher-keeps-font-lock ()
+  "With the glossary keyword installed and no term matcher, fontification raises
+no error, a keyword after the glossary's is still applied, and one rebuild of
+the matcher is scheduled however often the buffer is fontified."
+  (require 'org-glossary)
+  (let ((scheduled 0)
+        (timer (symbol-function 'run-with-idle-timer)))
+    (cl-letf (((symbol-function 'run-with-idle-timer)
+               (lambda (secs repeat fn &rest args)
+                 (if (eq fn #'js/org-glossary--rebuild-matcher)
+                     (setq scheduled (1+ scheduled))
+                   (apply timer secs repeat fn args)))))
+      (with-temp-buffer
+        (insert "* Heading\nAlpha <o{ a guide }o> omega\n")
+        (org-mode)
+        (font-lock-add-keywords nil org-glossary--font-lock-keywords)
+        (should-not org-glossary--term-matcher)
+        (font-lock-flush)
+        (font-lock-ensure)
+        (font-lock-flush)
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (search-forward "a guide")
+        (should (memq 'js/org-mark-guide-face
+                      (ensure-list (get-text-property (1- (point)) 'face))))
+        (should (= scheduled 1))))))
+
+(ert-deftest js/org-glossary-rebuild-takes-base-matcher ()
+  "An indirect buffer with no term matcher takes the matcher of its base buffer."
+  (require 'org-glossary)
+  (with-temp-buffer
+    (insert "* Heading\ntext\n")
+    (delay-mode-hooks (org-mode))
+    (setq-local org-glossary-mode t)
+    (setq org-glossary--term-matcher (make-vector 256 nil))
+    (let ((view (make-indirect-buffer (current-buffer)
+                                      (generate-new-buffer-name " glossary-view") t)))
+      (unwind-protect
+          (with-current-buffer view
+            (setq org-glossary--term-matcher nil)
+            (js/org-glossary--rebuild-matcher view)
+            (should (vectorp org-glossary--term-matcher)))
+        (kill-buffer view)))))
+
 (ert-deftest js/org-table-widget-quit-keeps-font-lock ()
   "A quit during `org-table-widget-mode' leaves font-lock on in a visited org file."
   (let ((file (make-temp-file "table-widget-quit-" nil ".org"
