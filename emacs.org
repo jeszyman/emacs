@@ -3800,6 +3800,34 @@ the space left in the window instead of jumping past them."
 ;; Line highlighting in all buffers
 (global-hl-line-mode t)
 ;;
+;; The highlight covers the one screen line that holds the cursor
+(defun js/hl-line-screen-line-range ()
+  "Return the range that the current-line highlight covers.
+In a buffer that wraps lines at words (`visual-line-mode'), a paragraph is
+one line of the file shown over several screen lines, and a highlight of the
+whole line would cover the whole paragraph.  There the range is the one
+screen line that holds point.  In other buffers it is the line of the file,
+as it is without this function."
+  (if (bound-and-true-p visual-line-mode)
+      (save-excursion
+        (cons (progn (beginning-of-visual-line) (point))
+              (progn (beginning-of-visual-line 2) (point))))
+    (cons (line-beginning-position) (line-beginning-position 2))))
+
+(setq hl-line-range-function #'js/hl-line-screen-line-range)
+;;
+;; In text buffers the highlight ends at the end of the text
+(defun js/hl-line-stop-at-text ()
+  "End the current-line highlight of this buffer at the end of the text.
+Emacs fills the space after a wrapped screen line with the highlight of the
+first character of the next screen line.  A highlight that runs on to the
+window edge would therefore also color the end of the screen line above the
+highlighted one."
+  (unless (member '(:extend nil) (cdr (assq 'hl-line face-remapping-alist)))
+    (face-remap-add-relative 'hl-line :extend nil)))
+
+(add-hook 'text-mode-hook #'js/hl-line-stop-at-text)
+;;
 ;; Line numbers
 (global-display-line-numbers-mode 0)
 ;;;
@@ -8524,6 +8552,33 @@ The function under test runs after a save or a revert of that file's buffer."
       (kill-buffer rbuf)
       (delete-file module)
       (delete-file report))))
+
+(ert-deftest js/hl-line-screen-line-range-covers-one-screen-line ()
+  "In a wrapped paragraph the current-line highlight covers one screen line, not the paragraph."
+  (should (eq hl-line-range-function #'js/hl-line-screen-line-range))
+  (with-temp-buffer
+    (dotimes (_ 400) (insert "word "))
+    (insert "\nsecond line\n")
+    (goto-char 1000)
+    (visual-line-mode 1)
+    (let ((range (js/hl-line-screen-line-range)))
+      (should (<= (car range) (point)))
+      (should (< (point) (cdr range)))
+      (should (<= (- (cdr range) (car range)) (1+ (window-width)))))
+    ;; Where lines are not wrapped at words, the range is the line of the file.
+    (visual-line-mode -1)
+    (should (equal (js/hl-line-screen-line-range)
+                   (cons (line-beginning-position) (line-beginning-position 2))))))
+
+(ert-deftest js/hl-line-stops-at-the-text-in-text-buffers ()
+  "In a text buffer the current-line highlight ends at the end of the text."
+  (with-temp-buffer
+    (text-mode)
+    (should (member '(:extend nil) (cdr (assq 'hl-line face-remapping-alist))))
+    ;; A second call adds nothing.
+    (let ((before (copy-tree face-remapping-alist)))
+      (js/hl-line-stop-at-text)
+      (should (equal face-remapping-alist before)))))
 
 (ert-deftest js/org-table-widget-quit-keeps-font-lock ()
   "A quit during `org-table-widget-mode' leaves font-lock on in a visited org file."

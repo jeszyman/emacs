@@ -265,6 +265,33 @@ The function under test runs after a save or a revert of that file's buffer."
       (delete-file module)
       (delete-file report))))
 
+(ert-deftest js/hl-line-screen-line-range-covers-one-screen-line ()
+  "In a wrapped paragraph the current-line highlight covers one screen line, not the paragraph."
+  (should (eq hl-line-range-function #'js/hl-line-screen-line-range))
+  (with-temp-buffer
+    (dotimes (_ 400) (insert "word "))
+    (insert "\nsecond line\n")
+    (goto-char 1000)
+    (visual-line-mode 1)
+    (let ((range (js/hl-line-screen-line-range)))
+      (should (<= (car range) (point)))
+      (should (< (point) (cdr range)))
+      (should (<= (- (cdr range) (car range)) (1+ (window-width)))))
+    ;; Where lines are not wrapped at words, the range is the line of the file.
+    (visual-line-mode -1)
+    (should (equal (js/hl-line-screen-line-range)
+                   (cons (line-beginning-position) (line-beginning-position 2))))))
+
+(ert-deftest js/hl-line-stops-at-the-text-in-text-buffers ()
+  "In a text buffer the current-line highlight ends at the end of the text."
+  (with-temp-buffer
+    (text-mode)
+    (should (member '(:extend nil) (cdr (assq 'hl-line face-remapping-alist))))
+    ;; A second call adds nothing.
+    (let ((before (copy-tree face-remapping-alist)))
+      (js/hl-line-stop-at-text)
+      (should (equal face-remapping-alist before)))))
+
 (ert-deftest js/org-table-widget-quit-keeps-font-lock ()
   "A quit during `org-table-widget-mode' leaves font-lock on in a visited org file."
   (let ((file (make-temp-file "table-widget-quit-" nil ".org"

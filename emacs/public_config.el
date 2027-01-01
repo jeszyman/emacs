@@ -231,6 +231,34 @@ the space left in the window instead of jumping past them."
 ;; Line highlighting in all buffers
 (global-hl-line-mode t)
 ;;
+;; The highlight covers the one screen line that holds the cursor
+(defun js/hl-line-screen-line-range ()
+  "Return the range that the current-line highlight covers.
+In a buffer that wraps lines at words (`visual-line-mode'), a paragraph is
+one line of the file shown over several screen lines, and a highlight of the
+whole line would cover the whole paragraph.  There the range is the one
+screen line that holds point.  In other buffers it is the line of the file,
+as it is without this function."
+  (if (bound-and-true-p visual-line-mode)
+      (save-excursion
+        (cons (progn (beginning-of-visual-line) (point))
+              (progn (beginning-of-visual-line 2) (point))))
+    (cons (line-beginning-position) (line-beginning-position 2))))
+
+(setq hl-line-range-function #'js/hl-line-screen-line-range)
+;;
+;; In text buffers the highlight ends at the end of the text
+(defun js/hl-line-stop-at-text ()
+  "End the current-line highlight of this buffer at the end of the text.
+Emacs fills the space after a wrapped screen line with the highlight of the
+first character of the next screen line.  A highlight that runs on to the
+window edge would therefore also color the end of the screen line above the
+highlighted one."
+  (unless (member '(:extend nil) (cdr (assq 'hl-line face-remapping-alist)))
+    (face-remap-add-relative 'hl-line :extend nil)))
+
+(add-hook 'text-mode-hook #'js/hl-line-stop-at-text)
+;;
 ;; Line numbers
 (global-display-line-numbers-mode 0)
 ;;;
