@@ -4429,6 +4429,8 @@ Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jk
 
 A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written as a paragraph of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide may run over several lines, so Enter can be pressed inside it. It ends at its closing =}o>=, which must come before the next blank line or heading. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on an unclosed guide.
 
+A guide that opens with an id link, such as =<o{[[id:UUID][Results report: Introduction]]}o>=, stands for the guide written under the linked heading. The text of a guide that several reports share is then kept once, under a heading of the module, and each report holds the link. Emacs draws the linked heading's guide text under the link in the guide's color, and draws it again when the file that holds the text is saved or reverted. The drawn text is not part of the buffer, so it is changed under the linked heading, and a search in the report does not find it. Text of the report's own follows the link in the same mark or stands in a second guide. Claude is shown the linked heading's guide text before it writes the section, and its write is refused while the linked heading cannot be found or holds no guide.
+
 In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic; guide is purple italic.
 
 Faces, one per mark.
@@ -4627,6 +4629,112 @@ On `post-command-hook' so cursor motion (not just edits) toggles delimiters."
                 (append font-lock-extend-region-functions (list #'js/org-marks--extend-region))))
   (add-hook 'post-command-hook #'js/org-marks-reveal nil t)
   (when font-lock-mode (font-lock-flush)))
+#+end_src
+
+A guide that opens with an id link: the guide text under the linked heading is drawn below the link as the after-string of an overlay, so the buffer and the file hold only the link. The text is read from the file on disk and read again only after that file has changed. It is drawn when the buffer is opened, when font-lock colors a typed link, and after a save or a revert.
+#+begin_src emacs-lisp
+(defvar js/org-guide-link--cache (make-hash-table :test 'equal)
+  "Heading ID -> (FILE MTIME TEXT): guide text read from the file that holds the heading.")
+
+(defconst js/org-guide-link--regexp
+  "<o{[ \t]*\\(\\[\\[id:\\([^]:\n]+\\)\\]\\(?:\\[[^]\n]*\\]\\)?\\]\\)"
+  "A guide mark that opens with an id link.
+Group 1 is the link, and group 2 is the ID of the heading that holds the guide text.")
+
+(defun js/org-guide-link--read (id file)
+  "Return the guide text under the heading ID of FILE, read from disk, or nil."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (when (re-search-forward (concat "^[ \t]*:ID:[ \t]+" (regexp-quote id) "[ \t]*$") nil t)
+      (let ((end (save-excursion
+                   (if (re-search-forward "^\\*+ " nil t) (match-beginning 0) (point-max))))
+            (re (js/org-marks--regexp (assq 'guide js/org-marks)))
+            parts)
+        (while (re-search-forward re end t)
+          (push (string-trim (match-string 2)) parts))
+        (and parts (string-join (nreverse parts) "\n"))))))
+
+(defun js/org-guide-link--text (id)
+  "Return the guide text kept under the heading ID, or a notice in brackets.
+The file that holds the heading is read again only after it has changed."
+  (require 'org-id)
+  (let* ((found (org-id-find-id-file id))
+         (file (and found (expand-file-name found))))
+    (if (not (and file (file-readable-p file)))
+        (format "[guide link: no file holds a heading with the ID %s]" id)
+      (let ((mtime (file-attribute-modification-time (file-attributes file)))
+            (hit (gethash id js/org-guide-link--cache)))
+        (if (and hit (equal (car hit) file) (time-equal-p (nth 1 hit) mtime))
+            (nth 2 hit)
+          (let ((text (or (js/org-guide-link--read id file)
+                          (format "[guide link: %s holds no guide under a heading with the ID %s]"
+                                  (file-name-nondirectory file) id))))
+            (puthash id (list file mtime text) js/org-guide-link--cache)
+            text))))))
+
+(defun js/org-guide-link--place ()
+  "Draw the linked guide text under the guide link just matched.
+Called with the match data of `js/org-guide-link--regexp'.  The text is the
+after-string of an overlay on the link, so the buffer text and the file stay
+as typed.  A link in a code block or in verbatim text gets none.  Return
+nil, so that font-lock adds no face."
+  (let ((start (match-beginning 0))
+        (beg (match-beginning 1))
+        (end (match-end 1))
+        (id (match-string-no-properties 2)))
+    (save-match-data
+      (remove-overlays beg end 'js/org-guide-link t)
+      (unless (js/org-marks--protected-p start)
+        (let ((ov (make-overlay beg end nil t nil))
+              ;; Text of the report's own after the link starts on a new line.
+              (tail (save-excursion
+                      (goto-char end)
+                      (if (looking-at-p "[ \t]*\\(?:\n[ \t]*\\)?}o>") "" "\n"))))
+          (overlay-put ov 'js/org-guide-link t)
+          (overlay-put ov 'evaporate t)
+          (overlay-put ov 'after-string
+                       (propertize (concat "\n" (js/org-guide-link--text id) tail)
+                                   'face 'js/org-mark-guide-face)))))
+    nil))
+
+(defun js/org-guide-links-refresh ()
+  "Draw the linked guide text under each guide link of the current buffer."
+  (when (derived-mode-p 'org-mode)
+    (org-with-wide-buffer
+     (remove-overlays (point-min) (point-max) 'js/org-guide-link t)
+     (goto-char (point-min))
+     (while (re-search-forward js/org-guide-link--regexp nil t)
+       (js/org-guide-link--place)))))
+
+(defun js/org-guide-links-after-file-change ()
+  "After a save or a revert, draw again the linked guide text that may have changed.
+That is the text under the guide links of this buffer and of its indirect
+buffers.  When this file holds guide text that a buffer shows, it is the
+text in every org buffer."
+  (when (derived-mode-p 'org-mode)
+    (let* ((base (or (buffer-base-buffer) (current-buffer)))
+           (file (buffer-file-name base))
+           (source (and file
+                        (catch 'source
+                          (maphash (lambda (_id hit)
+                                     (when (file-equal-p (car hit) file) (throw 'source t)))
+                                   js/org-guide-link--cache)
+                          nil))))
+      (dolist (buf (buffer-list))
+        (when (or source (eq (or (buffer-base-buffer buf) buf) base))
+          (with-current-buffer buf (js/org-guide-links-refresh)))))))
+
+(defun js/org-guide-links-setup ()
+  "Show linked guide text in this org buffer, now and as a guide link is typed."
+  (let ((kw `((,js/org-guide-link--regexp (0 (js/org-guide-link--place))))))
+    (font-lock-remove-keywords nil kw)
+    (font-lock-add-keywords nil kw 'append))
+  (js/org-guide-links-refresh))
+
+(add-hook 'org-mode-hook #'js/org-guide-links-setup)
+(add-hook 'after-save-hook #'js/org-guide-links-after-file-change)
+(add-hook 'after-revert-hook #'js/org-guide-links-after-file-change)
 #+end_src
 
 Export helpers: escape content per backend, wrap it.
@@ -8331,6 +8439,91 @@ the matcher is scheduled however often the buffer is fontified."
       (should (string-match-p "no closing delimiter" text))
       (should (string-match-p "before a heading" text))
       (should (string-match-p "background-color:#fff176\">one line" text)))))
+
+(defun js/org-guide-link-test--shown ()
+  "The linked guide text drawn in the current buffer, in buffer order."
+  (mapcar (lambda (ov) (substring-no-properties (overlay-get ov 'after-string)))
+          (seq-sort-by #'overlay-start #'<
+                       (seq-filter (lambda (ov) (overlay-get ov 'js/org-guide-link))
+                                   (overlays-in (point-min) (point-max))))))
+
+(ert-deftest js/org-guide-link-shows-the-linked-guide-text ()
+  "A guide that opens with an id link shows the guide text kept under the linked heading."
+  (require 'org-id)
+  (let* ((module (make-temp-file
+                  "guide-module-" nil ".org"
+                  (concat "* Section guides\n** Introduction\n:PROPERTIES:\n:ID:       js-test-guide-1\n:END:\n\n"
+                          "<o{first rule\n- second rule}o>\n\n** Findings\n\n<o{not this one}o>\n")))
+         (org-id-locations (make-hash-table :test 'equal))
+         (js/org-guide-link--cache (make-hash-table :test 'equal))
+         (text (concat "* Report\n** Introduction\n\n<o{[[id:js-test-guide-1][Module: Introduction]]}o>\n\n"
+                       "An example, =<o{[[id:js-test-guide-1][label]]}o>=, is not a guide.\n\n"
+                       "<o{[[id:js-test-no-such][gone]]}o>\n")))
+    (puthash "js-test-guide-1" module org-id-locations)
+    (unwind-protect
+        (with-temp-buffer
+          (insert text)
+          (delay-mode-hooks (org-mode))
+          (js/org-marks-setup)
+          (js/org-guide-links-setup)
+          (let ((shown (js/org-guide-link-test--shown)))
+            (should (= (length shown) 2))
+            (should (equal (car shown) "\nfirst rule\n- second rule"))
+            (should (string-match-p "no file holds a heading with the ID js-test-no-such" (cadr shown))))
+          ;; The text is drawn, not inserted.
+          (should (equal (buffer-string) text))
+          ;; A guide link typed later is drawn when font-lock colors its line,
+          ;; and text of the report's own after the link starts on a new line.
+          (goto-char (point-max))
+          (insert "\n<o{[[id:js-test-guide-1]] and name the two runs}o>\n")
+          (save-excursion (font-lock-fontify-region (point-min) (point-max)))
+          (let ((shown (js/org-guide-link-test--shown)))
+            (should (= (length shown) 3))
+            (should (equal (nth 2 shown) "\nfirst rule\n- second rule\n")))
+          ;; A change to the text under the linked heading is shown after a refresh.
+          (with-temp-file module
+            (insert "* Section guides\n** Introduction\n:PROPERTIES:\n:ID:       js-test-guide-1\n:END:\n\n"
+                    "<o{a rule written later}o>\n"))
+          (set-file-times module (time-add (current-time) 5))
+          (js/org-guide-links-refresh)
+          (should (equal (car (js/org-guide-link-test--shown)) "\na rule written later")))
+      (delete-file module))))
+
+(ert-deftest js/org-guide-link-follows-a-change-to-the-linked-file ()
+  "A change on disk to the file that holds guide text is drawn in the buffer that shows it.
+The function under test runs after a save or a revert of that file's buffer."
+  (require 'org-id)
+  (let* ((module (make-temp-file
+                  "guide-module-" nil ".org"
+                  "* Introduction\n:PROPERTIES:\n:ID:       js-test-guide-2\n:END:\n\n<o{before the save}o>\n"))
+         (report (make-temp-file "guide-report-" nil ".org"
+                                 "* Introduction\n\n<o{[[id:js-test-guide-2][Module: Introduction]]}o>\n"))
+         (org-id-locations (make-hash-table :test 'equal))
+         (js/org-guide-link--cache (make-hash-table :test 'equal))
+         (mbuf (find-file-noselect module))
+         (rbuf (find-file-noselect report)))
+    (puthash "js-test-guide-2" module org-id-locations)
+    (unwind-protect
+        (progn
+          (with-current-buffer rbuf
+            (js/org-guide-links-refresh)
+            (should (equal (js/org-guide-link-test--shown) '("\nbefore the save"))))
+          (write-region "* Introduction\n:PROPERTIES:\n:ID:       js-test-guide-2\n:END:\n\n<o{after the save}o>\n"
+                        nil module nil 'silent)
+          (set-file-times module (time-add (current-time) 5))
+          ;; Called from a buffer that holds no shown guide text, nothing is redrawn there.
+          (with-temp-buffer
+            (delay-mode-hooks (org-mode))
+            (js/org-guide-links-after-file-change))
+          (with-current-buffer rbuf
+            (should (equal (js/org-guide-link-test--shown) '("\nbefore the save"))))
+          (with-current-buffer mbuf (js/org-guide-links-after-file-change))
+          (with-current-buffer rbuf
+            (should (equal (js/org-guide-link-test--shown) '("\nafter the save")))))
+      (kill-buffer mbuf)
+      (kill-buffer rbuf)
+      (delete-file module)
+      (delete-file report))))
 
 (ert-deftest js/org-table-widget-quit-keeps-font-lock ()
   "A quit during `org-table-widget-mode' leaves font-lock on in a visited org file."
