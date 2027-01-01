@@ -7,7 +7,7 @@
 ;;; org-glossary-hook-test.el --- live-daemon ERT test  -*- lexical-binding: t; -*-
 ;; Run: emacsclient --socket-name ~/.emacs.d/server/server --eval
 ;;   '(progn (load-file "~/repos/emacs/tests/org-glossary-hook-test.el")
-;;           (ert-stats-completed-unexpected (ert-run-tests-batch "js/org-glossary")))'
+;;           (ert-stats-completed-unexpected (ert-run-tests-batch "^js/org-")))'
 ;; A result of 0 means pass.
 (require 'ert)
 (require 'cl-lib)
@@ -98,6 +98,69 @@ the matcher is scheduled however often the buffer is fontified."
             (js/org-glossary--rebuild-matcher view)
             (should (vectorp org-glossary--term-matcher)))
         (kill-buffer view)))))
+
+(defun js/org-marks-test--faces (text)
+  "Faces at the first occurrence of TEXT in the current buffer, as a list."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward text)
+    (let ((face (get-text-property (match-beginning 0) 'face)))
+      (if (listp face) face (list face)))))
+
+(defconst js/org-marks-test--text
+  (concat "* Heading\n\n<o{ first line\nsecond line\n}o>\n\n"
+          "<o{ no closing delimiter\n\nafter the blank line }o>\n\n"
+          "<o{ before a heading\n** Sub\nunder the heading }o>\n\n"
+          "Alpha <y{ one line }y> omega\n")
+  "A guide over three lines, two unclosed guide marks, and a one-line mark.")
+
+(ert-deftest js/org-marks-guide-spans-lines ()
+  "A guide is colored over several lines; a blank line or a heading leaves it unclosed."
+  (with-temp-buffer
+    (insert js/org-marks-test--text)
+    (delay-mode-hooks (org-mode))
+    (js/org-marks-setup)
+    (font-lock-fontify-region (point-min) (point-max))
+    (should (memq 'js/org-mark-guide-face (js/org-marks-test--faces "first line")))
+    (should (memq 'js/org-mark-guide-face (js/org-marks-test--faces "second line")))
+    (dolist (text '("no closing delimiter" "after the blank line" "before a heading" "under the heading"))
+      (should-not (memq 'js/org-mark-guide-face (js/org-marks-test--faces text))))
+    (should (memq 'js/org-mark-hl-yellow-face (js/org-marks-test--faces "one line")))
+    ;; With the cursor on the second line, the whole guide is the mark at point.
+    (goto-char (point-min))
+    (search-forward "second line")
+    (let* ((mark (js/org-marks--mark-at-point))
+           (text (and mark (buffer-substring-no-properties (car mark) (cdr mark)))))
+      (should (equal text "<o{ first line\nsecond line\n}o>")))
+    ;; The closing delimiter typed on a later line colors the earlier lines,
+    ;; when font-lock is asked to color the changed line only.
+    ;; `font-lock-fontify-region' moves point, so each call is in `save-excursion'.
+    (goto-char (point-max))
+    (insert "\n<o{ typed first\nthen a second line")
+    (save-excursion (font-lock-fontify-region (line-beginning-position) (line-end-position)))
+    (should-not (memq 'js/org-mark-guide-face (js/org-marks-test--faces "typed first")))
+    (insert " }o>")
+    (save-excursion (font-lock-fontify-region (line-beginning-position) (line-end-position)))
+    (should (memq 'js/org-mark-guide-face (js/org-marks-test--faces "typed first")))
+    (should (memq 'js/org-mark-guide-face (js/org-marks-test--faces "then a second line")))
+    ;; The opening delimiter deleted from the first line uncolors the later line.
+    (goto-char (point-min))
+    (search-forward "<o{ typed first")
+    (delete-region (match-beginning 0) (+ (match-beginning 0) 3))
+    (save-excursion (font-lock-fontify-region (line-beginning-position) (line-end-position)))
+    (should-not (memq 'js/org-mark-guide-face (js/org-marks-test--faces "then a second line")))))
+
+(ert-deftest js/org-marks-export-drops-a-guide-over-lines ()
+  "The export step deletes a guide over several lines and leaves an unclosed mark."
+  (with-temp-buffer
+    (insert js/org-marks-test--text)
+    (delay-mode-hooks (org-mode))
+    (js/org-marks-preprocess 'html)
+    (let ((text (buffer-string)))
+      (should-not (string-match-p "first line\\|second line" text))
+      (should (string-match-p "no closing delimiter" text))
+      (should (string-match-p "before a heading" text))
+      (should (string-match-p "background-color:#fff176\">one line" text)))))
 
 (ert-deftest js/org-table-widget-quit-keeps-font-lock ()
   "A quit during `org-table-widget-mode' leaves font-lock on in a visited org file."

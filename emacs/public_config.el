@@ -699,7 +699,7 @@ Requires pdfannots to be installed and on PATH."
 (setq org-hide-emphasis-markers t)
 ;; Custom inline marks
 
-;; Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jkitchin/scimax/blob/master/scimax-editmarks.org][scimax-editmarks]], rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>=. The red highlight has no sigil, and the note has a tilde in place of both the sigil and the brace. Typing a mark's shortcut (for example ~org.hl~ for the red highlight) expands it at once into an empty mark with the cursor inside, and its key chord wraps the selected text in the mark. The delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. Marks are single-line and must not cross an Org element boundary or nest.
+;; Registry-driven inline markup (modeled on John Kitchin's [[https://github.com/jkitchin/scimax/blob/master/scimax-editmarks.org][scimax-editmarks]], rebuilt lean). Each mark wraps text as =<SIGIL{ text }SIGIL>=. The red highlight has no sigil, and the note has a tilde in place of both the sigil and the brace. Typing a mark's shortcut (for example ~org.hl~ for the red highlight) expands it at once into an empty mark with the cursor inside, and its key chord wraps the selected text in the mark. The delimiters show while the cursor is inside a mark and hide when you move away (reveal-on-cursor, so the hiding never fights the live yasnippet field). Each mark is a single row in =js/org-marks=; adding a mark is a one-row change. A mark must not cross an Org element boundary or nest. A mark is written on one line, except the guide, which may run over several lines.
 
 ;; | Type             | Typed shortcut | Key chord   | Sigil  | Role                | Export (LaTeX / HTML)             | Claude in a review round                        |
 ;; |------------------+----------------+-------------+--------+---------------------+-----------------------------------+-------------------------------------------------|
@@ -713,7 +713,7 @@ Requires pdfannots to be installed and on PATH."
 ;; | note             | org.note       | NN, or HH c | ~      | aside, recedes      | todo margin note / orange span    | carries out the correction and deletes the note |
 ;; | guide            | org.ho         | HH o        | o      | guide for a section | left out                          | reads it before it writes the section, keeps it |
 
-;; A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written on a line of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on a guide that is not closed on its line.
+;; A guide holds what a section of a report must do: its outline, its style directives, and notes on it. It is written as a paragraph of its own in the body of a heading, with a blank line above and below it, and it governs that heading and every heading below it. A guide may run over several lines, so Enter can be pressed inside it. It ends at its closing =}o>=, which must come before the next blank line or heading. A guide stays in the file across review rounds, and no export prints it. Claude is shown the guides of a section before it writes there and cannot remove one ([[file:~/.claude/hooks/lib/section_guide.py][section_guide.py]]). The report export ([[file:~/repos/html/scripts/emacs_export_header_to_markdown.py][emacs_export_header_to_markdown.py]]) deletes the guides from its own copy of the text and stops on an unclosed guide.
 
 ;; In-buffer styling: red/yellow/green highlights are highlighter-pen (muted fill + matching underline); strong is a bright amber fill; strike is a red strike-through; key is bold blue ink; note is muted slate-grey italic; guide is purple italic.
 
@@ -764,13 +764,40 @@ Requires pdfannots to be installed and on PATH."
     (strong    :open "<i{" :close "}i>" :face js/org-mark-strong-face    :export js/org-mark-export-strong)
     (strike    :open "<x{" :close "}x>" :face js/org-mark-strike-face    :export js/org-mark-export-strike)
     (key       :open "<b{" :close "}b>" :face js/org-mark-key-face       :export js/org-mark-export-key)
-    (guide     :open "<o{" :close "}o>" :face js/org-mark-guide-face     :export js/org-mark-export-guide))
+    (guide     :open "<o{" :close "}o>" :face js/org-mark-guide-face     :export js/org-mark-export-guide :multiline t))
   "Registry of custom inline Org marks.
 Each entry is (NAME :open STR :close STR :face FACE :export FN).  FN is
 called with (CONTENT BACKEND) and returns the replacement string emitted
 at export, normally an @@backend:...@@ snippet so Org passes backend code
 through untouched.  Marks are single-line and must not cross Org element
-boundaries or nest.")
+boundaries or nest.  An entry with :multiline t may run over several lines
+of one paragraph: a blank line or a heading before its closing delimiter
+leaves it unclosed.")
+
+(defconst js/org-marks--multiline-char
+  "\\(?:.\\|\n\\(?:[ \t]+[^ \t\n]\\|[^* \t\n]\\|\\*+[^* \t\n]\\)\\)"
+  "Regexp for one character of the content of a multi-line mark.
+A line break counts only when the next line is neither blank nor a heading.")
+
+(defun js/org-marks--regexp (mark &optional empty-ok)
+  "Regexp for MARK, an entry of `js/org-marks'.
+Group 1 is the opening delimiter, group 2 the content, and group 3 the
+closing delimiter, which in a multi-line mark takes in a line break before
+it.  The content has at least one character unless EMPTY-OK."
+  (let* ((pl    (cdr mark))
+         (multi (plist-get pl :multiline))
+         (rep   (if empty-ok "*?" "+?")))
+    (concat "\\(" (regexp-quote (plist-get pl :open)) "\\)"
+            "\\(" (if multi (concat js/org-marks--multiline-char rep) (concat "." rep)) "\\)"
+            "\\(" (if multi "\\(?:\n[ \t]*\\)?" "") (regexp-quote (plist-get pl :close)) "\\)")))
+
+(defun js/org-marks--paragraph-bounds (pos)
+  "Return (BEG . END) of the text around POS up to the blank lines or headings."
+  (save-excursion
+    (goto-char pos)
+    (cons (if (re-search-backward "^[ \t]*$\\|^\\*+ " nil t) (point) (point-min))
+          (progn (goto-char pos)
+                 (if (re-search-forward "^[ \t]*$\\|^\\*+ " nil t) (match-beginning 0) (point-max))))))
 
 ;; In-buffer fontification with reveal-on-cursor: content carries the mark face; delimiters are hidden with =display ""= ONLY while point is outside the mark. While the cursor is inside (typing manually or in a yas field), the delimiters are shown, so the hiding never fights the live yas field overlay (the failure that broke snippet editing). Same idea as =org-appear= for emphasis markers.
 
@@ -791,34 +818,68 @@ under point, i.e. equals `js/org-marks--reveal-region'."
 
 (defun js/org-marks--keywords ()
   "Build font-lock keywords from `js/org-marks'.
-Content is `.+?' (>=1 char) so an empty mark shows its delimiters; the
-delimiter display is point-aware via `js/org-marks--display-spec'."
+The content has at least one character, so an empty mark shows its
+delimiters; the delimiter display is point-aware via
+`js/org-marks--display-spec'."
   (mapcar
    (lambda (mark)
-     (let* ((pl    (cdr mark))
-            (open  (regexp-quote (plist-get pl :open)))
-            (close (regexp-quote (plist-get pl :close)))
-            (face  (plist-get pl :face))
-            (re    (concat "\\(" open "\\)\\(.+?\\)\\(" close "\\)")))
-       `(,re
-         (1 (js/org-marks--display-spec) prepend)
-         (2 ',face prepend)
-         (3 (js/org-marks--display-spec) prepend))))
+     `(,(js/org-marks--regexp mark)
+       (1 (js/org-marks--display-spec) prepend)
+       (2 ',(plist-get (cdr mark) :face) prepend)
+       (3 (js/org-marks--display-spec) prepend)))
    js/org-marks))
+
+(defun js/org-marks--multiline-open-regexp ()
+  "Regexp for the opening delimiter of any multi-line mark, or nil if there is none."
+  (let ((opens (delq nil (mapcar (lambda (mark)
+                                   (and (plist-get (cdr mark) :multiline)
+                                        (plist-get (cdr mark) :open)))
+                                 js/org-marks))))
+    (and opens (regexp-opt opens))))
+
+(defvar font-lock-beg)
+(defvar font-lock-end)
+
+(defun js/org-marks--extend-region ()
+  "Extend the region font-lock is about to color over a whole multi-line mark.
+Font-lock colors the changed lines only, and a multi-line mark matches only
+from its opening delimiter.  When a multi-line mark opens earlier in the
+paragraph of the region's start, the region starts at that line; when one
+opens in the paragraph of the region's end, the region runs to that
+paragraph's end.  Return non-nil when the region changed, as
+`font-lock-extend-region-functions' requires."
+  (let ((open (js/org-marks--multiline-open-regexp)) changed)
+    (when open
+      (save-excursion
+        (save-match-data
+          (let ((par-beg (car (js/org-marks--paragraph-bounds font-lock-beg))))
+            (goto-char par-beg)
+            (when (and (< par-beg font-lock-beg) (re-search-forward open font-lock-beg t))
+              (goto-char (match-beginning 0))
+              (setq font-lock-beg (line-beginning-position) changed t)))
+          (let ((par (js/org-marks--paragraph-bounds font-lock-end)))
+            (goto-char (max (car par) font-lock-beg))
+            (when (and (> (cdr par) font-lock-end) (re-search-forward open font-lock-end t))
+              (setq font-lock-end (cdr par) changed t))))))
+    changed))
 
 (defun js/org-marks--mark-at-point ()
   "Return (BEG . END) whole-match bounds of the mark containing point, else nil.
-Only the current line is scanned (marks are single-line)."
-  (let ((p (point)) found)
+A single-line mark is looked for on the current line, and a multi-line mark
+in the text around point up to the blank lines or headings."
+  (let* ((p (point))
+         (line (cons (line-beginning-position) (line-end-position)))
+         par found)
     (save-excursion
-      (let ((eol (line-end-position)))
+      (save-match-data
         (dolist (mark js/org-marks)
           (unless found
-            (let ((re (concat (regexp-quote (plist-get (cdr mark) :open))
-                              ".+?"
-                              (regexp-quote (plist-get (cdr mark) :close)))))
-              (goto-char (line-beginning-position))
-              (while (and (not found) (re-search-forward re eol t))
+            (let ((bounds (if (plist-get (cdr mark) :multiline)
+                              (or par (setq par (js/org-marks--paragraph-bounds p)))
+                            line))
+                  (re (js/org-marks--regexp mark)))
+              (goto-char (car bounds))
+              (while (and (not found) (re-search-forward re (cdr bounds) t))
                 (when (and (<= (match-beginning 0) p) (<= p (match-end 0)))
                   (setq found (cons (match-beginning 0) (match-end 0))))))))))
     found))
@@ -838,6 +899,16 @@ On `post-command-hook' so cursor motion (not just edits) toggles delimiters."
   (let ((kw (js/org-marks--keywords)))
     (font-lock-remove-keywords nil kw)
     (font-lock-add-keywords nil kw 'append))
+  ;; A mark over several lines: font-lock records each such match
+  ;; (`font-lock-multiline'), so an edit inside it colors the whole mark
+  ;; again, and the region to color is extended to the mark's first line.
+  ;; `font-lock-extend-region-functions' is a plain list that font-lock
+  ;; calls element by element, so a buffer-local `add-hook' (which adds
+  ;; the symbol t) would break it.
+  (setq-local font-lock-multiline t)
+  (unless (memq #'js/org-marks--extend-region font-lock-extend-region-functions)
+    (setq-local font-lock-extend-region-functions
+                (append font-lock-extend-region-functions (list #'js/org-marks--extend-region))))
   (add-hook 'post-command-hook #'js/org-marks-reveal nil t)
   (when font-lock-mode (font-lock-flush)))
 
@@ -959,9 +1030,7 @@ must protect it ourselves before wrapping it in a LaTeX command."
    (dolist (mark js/org-marks)
      (let* ((pl  (cdr mark))
             (efn (plist-get pl :export))
-            (re  (concat (regexp-quote (plist-get pl :open))
-                         "\\(.*?\\)"
-                         (regexp-quote (plist-get pl :close)))))
+            (re  (js/org-marks--regexp mark t)))
        (goto-char (point-min))
        (while (re-search-forward re nil t)
          ;; Capture span + content BEFORE calling protected-p / the export
@@ -969,7 +1038,7 @@ must protect it ourselves before wrapping it in a LaTeX command."
          ;; match data, so replace-match would rewrite the wrong region.
          (let* ((mbeg    (match-beginning 0))
                 (mend    (match-end 0))
-                (content (string-trim (match-string 1))))
+                (content (string-trim (match-string 2))))
            (if (js/org-marks--protected-p mbeg)
                (goto-char mend)
              (let ((rep (funcall efn content backend)))
